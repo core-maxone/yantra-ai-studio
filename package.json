@@ -1,0 +1,15 @@
+{
+  "name": "yantra-ai-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-provider AI chat and generation app",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test tests.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
