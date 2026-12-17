@@ -206,11 +206,11 @@
       const time = row.querySelector('.meta-time');
       if (time && meta.time) time.textContent = relativeTime(meta.time);
       enhanceMessage(row, content);
-      if (speakNext) { speakNext = false; if (localStorage.getItem('askdo_speak') === '1') speakText(content); }
+      if (speakNext) { speakNext = false; if (localStorage.getItem('yantra_speak') === '1') speakText(content); }
     }
   };
 
-  const THEME_KEY = 'askdo_theme';
+  const THEME_KEY = 'yantra_theme';
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   function currentTheme() { return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; }
   function applyTheme(theme, persist) {
@@ -353,7 +353,7 @@
     const jsonOn = $('#jsonModeToggle').getAttribute('aria-pressed') === 'true';
     const toolsOn = $('#toolsToggle').getAttribute('aria-pressed') === 'true';
     const looksCurrent = value => /\b(latest|current|currently|today|tonight|news|recent|recently|this (week|month|year)|yesterday|tomorrow|live|breaking|episode|price|stock|score|match|winner|who won|released?|release date|updated?|happening|2026)\b/i.test(value);
-    if (!webOn && text && localStorage.getItem('askdo_auto_web') !== '0' && looksCurrent(text)) {
+    if (!webOn && text && localStorage.getItem('yantra_auto_web') !== '0' && looksCurrent(text)) {
       $('#webSearchToggle').click();
     }
     let ragContext = '';
@@ -417,7 +417,7 @@
       const streamCredential = selectedCredential();
       if (streamCredential?.format) streamBody.format = streamCredential.format;
       const attempts = [streamBody];
-      if (localStorage.getItem('askdo_fallback') !== '0') {
+      if (localStorage.getItem('yantra_fallback') !== '0') {
         const alternative = allModels().find(item => item.model !== selectedModel.model && !isNonChatModel(item.model));
         const alternativeCredential = alternative && getProviders().find(provider => provider.name === alternative.provider);
         if (alternative && alternativeCredential) {
@@ -1214,7 +1214,7 @@
   function storeProvider(displayName, key, baseUrl, format, icon, cls, models) {
     const connected = getProviders().filter(provider => provider.name !== displayName);
     connected.push({ name: displayName, key, baseUrl, ...(format ? { format } : {}), icon, cls, models });
-    localStorage.setItem('askdo_providers', JSON.stringify(connected));
+    localStorage.setItem('yantra_providers', JSON.stringify(connected));
     renderProviders();
     if (!activeSessionId) newSession();
   }
@@ -1297,7 +1297,7 @@
     empty.textContent = 'No matching models.';
     const apply = query => {
       let visible = 0;
-      const caps = loadJSON('askdo_model_caps', {});
+      const caps = loadJSON('yantra_model_caps', {});
       options.forEach(option => {
         const provider = providerList.find(item => item.name === option.dataset.provider);
         const override = caps[`${option.dataset.provider}|${option.dataset.modelId}`]?.chat;
@@ -1357,7 +1357,7 @@
           const listed = Array.isArray(checked.models) ? checked.models.filter(id => typeof id === 'string' && id) : [];
           if (!listed.length) { toast(`${name} did not report any models`); return; }
           const models = listed.slice(0, 300).map(id => ({ id, name: prettyModelName(id), icon: credential.icon, cls: credential.cls }));
-          localStorage.setItem('askdo_providers', JSON.stringify(getProviders().map(provider => provider.name === name ? { ...provider, models } : provider)));
+          localStorage.setItem('yantra_providers', JSON.stringify(getProviders().map(provider => provider.name === name ? { ...provider, models } : provider)));
           if (selectedModel?.provider === name) selectedModel = { provider: name, ...models[0], detail: 'Connected · provider billing applies' };
           renderProviders();
           toast(`${name} · ${models.length} models refreshed`);
@@ -1884,7 +1884,7 @@
   function modelCapabilities(modelId, provider) {
     const type = providerType(provider);
     const id = String(modelId || '');
-    const overrides = loadJSON('askdo_model_caps', {})[`${provider?.name}|${id}`] || {};
+    const overrides = loadJSON('yantra_model_caps', {})[`${provider?.name}|${id}`] || {};
     return {
       chat: overrides.chat ?? !isNonChatModel(id),
       image: overrides.image ?? (type !== 'anthropic' && imageModelPattern.test(id)),
@@ -1904,7 +1904,7 @@
       const added = listed.filter(id => !known.has(id));
       for (const id of added) provider.models.push({ id, name: prettyModelName(id), icon: provider.icon, cls: provider.cls });
       provider.models = provider.models.slice(0, 300);
-      localStorage.setItem('askdo_providers', JSON.stringify(providers));
+      localStorage.setItem('yantra_providers', JSON.stringify(providers));
       renderProviders();
       return { ok: true, added: added.length, total: provider.models.length };
     } catch (error) {
@@ -1912,19 +1912,19 @@
     }
   }
   function toggleModelCapability(providerName, modelId, capability) {
-    const caps = loadJSON('askdo_model_caps', {});
+    const caps = loadJSON('yantra_model_caps', {});
     const key = `${providerName}|${modelId}`;
     const provider = getProviders().find(item => item.name === providerName);
     const current = modelCapabilities(modelId, provider)[capability];
     caps[key] = { ...caps[key], [capability]: !current };
-    localStorage.setItem('askdo_model_caps', JSON.stringify(caps));
+    localStorage.setItem('yantra_model_caps', JSON.stringify(caps));
   }
   function removeModelFromProvider(providerName, modelId) {
     const providers = getProviders();
     const provider = providers.find(item => item.name === providerName);
     if (!provider) return;
     provider.models = provider.models.filter(model => model.id !== modelId);
-    localStorage.setItem('askdo_providers', JSON.stringify(providers));
+    localStorage.setItem('yantra_providers', JSON.stringify(providers));
     if (selectedModel?.provider === providerName && selectedModel.model === modelId) selectedModel = null;
     renderProviders();
     toast(`${modelId} removed from ${providerName}`);
@@ -1935,7 +1935,7 @@
     if (!provider) return;
     if (provider.models.some(model => model.id === modelId)) { toast('That model is already connected'); return; }
     provider.models.push({ id: modelId, name: prettyModelName(modelId), icon: provider.icon, cls: provider.cls });
-    localStorage.setItem('askdo_providers', JSON.stringify(providers));
+    localStorage.setItem('yantra_providers', JSON.stringify(providers));
     renderProviders();
     toast(`${modelId} added to ${providerName}`);
   }
@@ -2187,9 +2187,9 @@
     browseButton.type = 'button';
     browseButton.className = 'project-browse';
     browseButton.textContent = 'Browse…';
-    browseButton.onclick = () => openFolderExplorer(pathInput.value.trim() || localStorage.getItem('askdo_last_browse') || '', value => {
+    browseButton.onclick = () => openFolderExplorer(pathInput.value.trim() || localStorage.getItem('yantra_last_browse') || '', value => {
       pathInput.value = value;
-      localStorage.setItem('askdo_last_browse', value);
+      localStorage.setItem('yantra_last_browse', value);
       pathInput.focus();
     });
     addForm.append(pathInput, browseButton, addButton);
@@ -2624,7 +2624,7 @@
   function applySettingsCollapse(collapsed) {
     $('.app-shell')?.classList.toggle('settings-collapsed', collapsed);
   }
-  applySettingsCollapse(localStorage.getItem('askdo_settings_collapsed') === '1');
+  applySettingsCollapse(localStorage.getItem('yantra_settings_collapsed') === '1');
   settingsToggle.onclick = () => {
     if (window.matchMedia('(max-width: 850px)').matches) {
       $('#settingsPanel').classList.toggle('open');
@@ -2632,15 +2632,15 @@
     }
     const collapsed = !$('.app-shell').classList.contains('settings-collapsed');
     applySettingsCollapse(collapsed);
-    localStorage.setItem('askdo_settings_collapsed', collapsed ? '1' : '0');
+    localStorage.setItem('yantra_settings_collapsed', collapsed ? '1' : '0');
   };
 
-  let memories = loadJSON('askdo_memory', []);
+  let memories = loadJSON('yantra_memory', []);
   function saveMemories() {
-    try { localStorage.setItem('askdo_memory', JSON.stringify(memories.slice(0, 200))); } catch { toast('Could not save memory'); }
+    try { localStorage.setItem('yantra_memory', JSON.stringify(memories.slice(0, 200))); } catch { toast('Could not save memory'); }
   }
   function memoryContext(limit = 4000) {
-    if (!memories.length || localStorage.getItem('askdo_memory_off') === '1') return '';
+    if (!memories.length || localStorage.getItem('yantra_memory_off') === '1') return '';
     const sorted = [...memories].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt - a.createdAt);
     let text = '';
     for (const memory of sorted) {
@@ -2662,10 +2662,10 @@
   const originalSelectModel = selectModel;
   window.selectModel = function advancedSelectModel(model) {
     originalSelectModel(model);
-    if (model?.model) localStorage.setItem('askdo_model', JSON.stringify({ provider: model.provider, model: model.model }));
+    if (model?.model) localStorage.setItem('yantra_model', JSON.stringify({ provider: model.provider, model: model.model }));
   };
   function restoreSelectedModel() {
-    const saved = loadJSON('askdo_model', null);
+    const saved = loadJSON('yantra_model', null);
     if (!saved) return;
     const provider = getProviders().find(item => item.name === saved.provider);
     const entry = provider?.models.find(item => item.id === saved.model);
@@ -2811,10 +2811,10 @@
   }
   refreshToolBadge();
 
-  const speakEnabled = () => localStorage.getItem('askdo_speak') === '1';
+  const speakEnabled = () => localStorage.getItem('yantra_speak') === '1';
   const syncSpeakButton = () => speakButton.classList.toggle('active', speakEnabled());
   speakButton.onclick = () => {
-    localStorage.setItem('askdo_speak', speakEnabled() ? '0' : '1');
+    localStorage.setItem('yantra_speak', speakEnabled() ? '0' : '1');
     syncSpeakButton();
     if (!speakEnabled()) window.speechSynthesis?.cancel();
   };
@@ -2847,10 +2847,10 @@
     toggleLabel.className = 'memory-toggle';
     const toggle = document.createElement('input');
     toggle.type = 'checkbox';
-    toggle.checked = localStorage.getItem('askdo_memory_off') !== '1';
+    toggle.checked = localStorage.getItem('yantra_memory_off') !== '1';
     toggle.onchange = () => {
-      if (toggle.checked) localStorage.removeItem('askdo_memory_off');
-      else localStorage.setItem('askdo_memory_off', '1');
+      if (toggle.checked) localStorage.removeItem('yantra_memory_off');
+      else localStorage.setItem('yantra_memory_off', '1');
       toast(toggle.checked ? 'Memory enabled' : 'Memory disabled');
     };
     toggleLabel.append(toggle, document.createTextNode(' Use saved memories in chats'));
@@ -3232,7 +3232,7 @@
 
   function renderCanvasPage() {
     const view = preparePage('Canvas');
-    let artifacts = loadJSON('askdo_artifacts', []);
+    let artifacts = loadJSON('yantra_artifacts', []);
     let currentId = null;
     const title = document.createElement('input');
     title.className = 'canvas-title';
@@ -3292,7 +3292,7 @@
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.textContent = 'Delete';
-        remove.onclick = () => { artifacts = artifacts.filter(item => item !== artifact); localStorage.setItem('askdo_artifacts', JSON.stringify(artifacts)); renderVersions(); };
+        remove.onclick = () => { artifacts = artifacts.filter(item => item !== artifact); localStorage.setItem('yantra_artifacts', JSON.stringify(artifacts)); renderVersions(); };
         row.append(copy, open, remove);
         versions.append(row);
       }
@@ -3306,7 +3306,7 @@
       if (index >= 0) artifacts[index] = artifact; else artifacts.unshift(artifact);
       artifacts = artifacts.slice(0, 50);
       currentId = artifact.id;
-      localStorage.setItem('askdo_artifacts', JSON.stringify(artifacts));
+      localStorage.setItem('yantra_artifacts', JSON.stringify(artifacts));
       renderVersions();
       toast('Version saved');
     };
@@ -3409,8 +3409,8 @@
         const toggle = document.createElement('input');
         toggle.type = 'checkbox';
         toggle.id = 'autoWebToggle';
-        toggle.checked = localStorage.getItem('askdo_auto_web') !== '0';
-        toggle.onchange = () => localStorage.setItem('askdo_auto_web', toggle.checked ? '1' : '0');
+        toggle.checked = localStorage.getItem('yantra_auto_web') !== '0';
+        toggle.onchange = () => localStorage.setItem('yantra_auto_web', toggle.checked ? '1' : '0');
         label.append(toggle, document.createTextNode(' Auto web for current events'));
         more.append(label);
       }

@@ -49,14 +49,14 @@ test('streaming endpoint validates requests before opening a stream',async t=>{
 });
 
 test('projects API registers, browses and confines local folders',async t=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'askdo-proj-'));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'yantra-proj-'));
  fs.writeFileSync(path.join(dir,'hello.txt'),'hello world');
  fs.mkdirSync(path.join(dir,'src'));
  fs.writeFileSync(path.join(dir,'src','app.js'),'console.log(1)');
- const outside=path.join(dir,'..',`askdo-outside-${Date.now()}.txt`);
+ const outside=path.join(dir,'..',`yantra-outside-${Date.now()}.txt`);
  fs.writeFileSync(outside,'secret');
  const projectsFile=path.join(dir,'projects.json');
- const port=9300+Math.floor(Math.random()*500),child=spawn(process.execPath,[serverScript],{env:{...process.env,PORT:String(port),ASKDO_PROJECTS_FILE:projectsFile},stdio:'ignore'});
+ const port=9300+Math.floor(Math.random()*500),child=spawn(process.execPath,[serverScript],{env:{...process.env,PORT:String(port),YANTRA_PROJECTS_FILE:projectsFile},stdio:'ignore'});
  t.after(()=>{child.kill();try{fs.rmSync(dir,{recursive:true,force:true})}catch{};try{fs.rmSync(outside,{force:true})}catch{}});
  const base=`http://127.0.0.1:${port}`;let ready=false;for(let i=0;i<50;i++){try{ready=(await fetch(`${base}/api/health`)).ok;if(ready)break}catch{}await new Promise(r=>setTimeout(r,80))}assert.ok(ready);
  const real=fs.realpathSync(dir);
@@ -82,14 +82,14 @@ test('projects API registers, browses and confines local folders',async t=>{
 });
 
 test('project RAG index retrieves the most relevant file',async t=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'askdo-rag-'));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'yantra-rag-'));
  fs.writeFileSync(path.join(dir,'fruits.md'),'The zanzibar fruit is a rare citrus.');
  fs.writeFileSync(path.join(dir,'planets.md'),'Mars is the fourth planet from the sun.');
  fs.writeFileSync(path.join(dir,'engine.js'),'function compute(){ return 42; }');
  fs.writeFileSync(path.join(dir,'main.js'),"const { helper } = require('./utils');\nfunction computeTotal(){ return helper(42); }\n");
  fs.writeFileSync(path.join(dir,'utils.js'),'function helper(value){ return value * 2; }\n');
- const projectsFile=path.join(os.tmpdir(),`askdo-rag-projects-${Date.now()}.json`);
- const port=9800+Math.floor(Math.random()*100),child=spawn(process.execPath,[serverScript],{env:{...process.env,PORT:String(port),ASKDO_PROJECTS_FILE:projectsFile},stdio:'ignore'});
+ const projectsFile=path.join(os.tmpdir(),`yantra-rag-projects-${Date.now()}.json`);
+ const port=9800+Math.floor(Math.random()*100),child=spawn(process.execPath,[serverScript],{env:{...process.env,PORT:String(port),YANTRA_PROJECTS_FILE:projectsFile},stdio:'ignore'});
  t.after(()=>{child.kill();try{fs.rmSync(dir,{recursive:true,force:true})}catch{};try{fs.rmSync(projectsFile,{force:true})}catch{}});
  const base=`http://127.0.0.1:${port}`;let ready=false;for(let i=0;i<50;i++){try{ready=(await fetch(`${base}/api/health`)).ok;if(ready)break}catch{}await new Promise(r=>setTimeout(r,80))}assert.ok(ready);
  const real=fs.realpathSync(dir);
@@ -112,7 +112,7 @@ test('project RAG index retrieves the most relevant file',async t=>{
 });
 
 test('filesystem explorer lists folders for local requests',async t=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'askdo-fs-'));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'yantra-fs-'));
  fs.mkdirSync(path.join(dir,'alpha'));
  fs.mkdirSync(path.join(dir,'beta'));
  fs.writeFileSync(path.join(dir,'note.txt'),'x');

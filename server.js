@@ -19,7 +19,8 @@ const providers = {
   OpenRouter: { type: 'openai', base: 'https://openrouter.ai/api/v1', models: ['openai/gpt-4.1-mini', 'anthropic/claude-sonnet-4.5', 'google/gemini-2.5-flash'] },
   'Custom OpenAI-compatible': { type: 'openai', base: null, models: [] }
 };
-const PROJECTS_FILE = process.env.ASKDO_PROJECTS_FILE || path.join(ROOT, '.askdo-projects.json');
+const PROJECTS_FILE = process.env.YANTRA_PROJECTS_FILE || path.join(ROOT, '.yantra-projects.json');
+const LEGACY_PROJECTS_FILE = path.join(ROOT, '.askdo-projects.json');
 const PROJECT_MAX_FILE_BYTES = 512 * 1024;
 const SKIP_PROJECT_ENTRIES = new Set(['node_modules', '.git', '.svn', 'dist', 'build', '.next', '.nuxt', 'target', '__pycache__', '.venv', 'venv', '.cache', 'coverage']);
 const RAG_MAX_FILES = 2000;
@@ -72,10 +73,13 @@ async function safeBase(value) {
   return parsed.origin+parsed.pathname.replace(/\/+$/,'');
 }
 function readProjectRoots() {
-  try {
-    const data = JSON.parse(fs.readFileSync(PROJECTS_FILE, 'utf8'));
-    return Array.isArray(data) ? data.filter(item => typeof item === 'string') : [];
-  } catch { return []; }
+  for (const file of [PROJECTS_FILE, LEGACY_PROJECTS_FILE]) {
+    try {
+      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return Array.isArray(data) ? data.filter(item => typeof item === 'string') : [];
+    } catch { /* try the next file */ }
+  }
+  return [];
 }
 function writeProjectRoots(roots) {
   fs.writeFileSync(PROJECTS_FILE, JSON.stringify(roots, null, 2));
