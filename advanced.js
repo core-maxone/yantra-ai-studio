@@ -250,7 +250,7 @@
     row.className = 'assistant-row streaming-row';
     const avatar = document.createElement('div');
     avatar.className = 'assistant-avatar';
-    avatar.innerHTML = 'a<span>.</span>';
+    avatar.innerHTML = 'y<span>.</span>';
     const content = document.createElement('div');
     content.className = 'assistant-content';
     const header = document.createElement('div');
