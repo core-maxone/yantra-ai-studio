@@ -329,7 +329,11 @@ async function getProvider(body) {
   if (typeof body.provider !== 'string' || !body.provider.trim()) throw new HttpError(400, 'Choose a supported provider.');
   const entry = providers[body.provider];
   const key = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-  if (!key || key.length > 1024 || /[\r\n]/.test(key)) throw new HttpError(400, 'Enter a valid provider API key.');
+  // Allow empty key for local providers with ALLOW_PRIVATE_ENDPOINTS=1 or when baseUrl points to localhost
+  const isLocalPreset = ['Ollama (local)', 'LM Studio (local)'].includes(body.provider);
+  const isLocalUrl = body.baseUrl && /^https?:\/\/(localhost|127\.0\.0\.1)/i.test(body.baseUrl);
+  const allowEmptyKey = isLocalPreset || (process.env.ALLOW_PRIVATE_ENDPOINTS === '1' && isLocalUrl);
+  if (!allowEmptyKey && (!key || key.length > 1024 || /[\r\n]/.test(key))) throw new HttpError(400, 'Enter a valid provider API key.');
   const custom = !entry || entry.base === null;
   const type = custom ? (['openai', 'anthropic', 'google'].includes(body.format) ? body.format : 'openai') : entry.type;
   const base = custom ? await safeBase(body.baseUrl || '') : entry.base;
@@ -610,6 +614,7 @@ function serveFile(req, res, pathname) {
 }
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  if (req.method === 'GET' && url.pathname === '/') return serveFile(req, res, 'home.html');
   if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, { ok: true, providers: Object.keys(providers) });
   if (req.method === 'GET' && url.pathname.startsWith('/api/fs/')) {
     const remote = req.socket.remoteAddress || '';
