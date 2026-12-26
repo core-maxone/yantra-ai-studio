@@ -1,16 +1,97 @@
 {
   "name": "yantra-ai-studio",
+  "productName": "YANTRA AI Studio",
   "version": "1.0.0",
   "private": true,
   "description": "Multi-provider AI chat and generation app",
-  "main": "server.js",
+  "main": "electron.js",
+  "author": "YANTRA",
+  "license": "UNLICENSED",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
     "desktop": "node desktop.js",
+    "electron": "electron .",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux",
     "test": "node --test tests.js"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.yantra.aistudio",
+    "productName": "YANTRA AI Studio",
+    "copyright": "Copyright © 2026 YANTRA",
+    "asar": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "server.js",
+      "electron.js",
+      "index.html",
+      "styles.css",
+      "advanced.css",
+      "app.js",
+      "advanced.js",
+      "migrate.js",
+      "sw.js",
+      "manifest.webmanifest",
+      "icon.svg",
+      "icons/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "extraMetadata": {
+      "main": "electron.js"
+    },
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "YANTRA-AI-Studio-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "YANTRA AI Studio"
+    },
+    "portable": {
+      "artifactName": "YANTRA-AI-Studio-${version}-portable.${ext}"
+    },
+    "mac": {
+      "target": [
+        { "target": "dmg", "arch": ["x64", "arm64"] },
+        { "target": "zip", "arch": ["x64", "arm64"] }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity",
+      "artifactName": "YANTRA-AI-Studio-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        { "target": "AppImage", "arch": ["x64"] },
+        { "target": "deb", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "maintainer": "YANTRA",
+      "executableName": "yantra-ai-studio",
+      "syncDesktopName": true,
+      "artifactName": "YANTRA-AI-Studio-${version}-${arch}.${ext}"
+    }
   }
 }

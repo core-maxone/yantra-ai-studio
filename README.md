@@ -54,7 +54,38 @@ Open <http://127.0.0.1:4173>. There is nothing to install and no build step.
 
 YANTRA is a PWA: in Chrome, Edge, Firefox or any Chromium browser, open the URL above and choose **Install app** from the browser menu to get a standalone window with its own icon on Windows, Linux and Android (macOS Safari does not support PWA installs).
 
-For a one-command desktop experience on any OS:
+#### Native desktop app (Electron)
+
+The same app can be packaged as a native desktop application for Windows, macOS and Linux. The Electron shell starts the bundled Node server on a free local port, opens a native window, and stores user data (accounts, credits, sessions, downloaded models) in the OS app-data folder (`%APPDATA%\YANTRA AI Studio\data` on Windows, `~/Library/Application Support/YANTRA AI Studio/data` on macOS, `~/.config/YANTRA AI Studio/data` on Linux).
+
+Run it from source (after `npm install`):
+
+```bash
+npm run electron
+```
+
+Build installers for the current OS:
+
+```bash
+npm run dist:win      # Windows: NSIS installer + portable .exe
+npm run dist:mac      # macOS: .dmg + .zip (x64 and arm64; must run on macOS)
+npm run dist:linux    # Linux: AppImage + .deb (must run on Linux)
+npm run dist          # whichever targets match the current OS
+```
+
+Artifacts land in `dist/`:
+
+| OS | Files |
+| --- | --- |
+| Windows | `YANTRA-AI-Studio-1.0.0-x64.exe` (installer) and `YANTRA-AI-Studio-1.0.0-portable.exe` |
+| macOS | `YANTRA-AI-Studio-1.0.0-x64.dmg`, `YANTRA-AI-Studio-1.0.0-arm64.dmg`, `.zip` equivalents |
+| Linux | `YANTRA-AI-Studio-1.0.0-x86_64.AppImage` and `YANTRA-AI-Studio-1.0.0-amd64.deb` |
+
+Builds are unsigned by default. To sign, configure the electron-builder env vars (`CSC_LINK` / `CSC_KEY_PASSWORD` for Windows/macOS, `APPLE_ID` etc. for notarization) or import a certificate.
+
+**CI builds for all three OSes:** `.github/workflows/build-desktop.yml` runs the build matrix on `windows-latest`, `macos-latest` and `ubuntu-latest` (trigger on a `v*` tag or manually) and uploads the artifacts.
+
+For a one-command desktop experience without Electron:
 
 ```bash
 npm run desktop      # or: node desktop.js
@@ -410,8 +441,13 @@ yantra-ai-studio/
 ├── sw.js                  # Service worker (offline app shell)
 ├── manifest.webmanifest   # PWA manifest
 ├── icon.svg               # App icon
+├── icons/                 # PWA PNG icons (192, 512, maskable)
+├── electron.js            # Electron desktop shell (starts server, opens window)
+├── desktop.js             # Lightweight launcher (starts server, opens browser)
+├── build/                 # Desktop app icons (icon.png, icon.ico)
+├── .github/workflows/     # CI matrix that builds Windows/macOS/Linux apps
 ├── tests.js               # node:test suite
-└── package.json           # scripts: start, dev, test
+└── package.json           # scripts: start, dev, desktop, electron, dist*, test
 ```
 
 Runtime files created next to the app unless `YANTRA_DATA_DIR` is set: `.yantra-auth.json`, `.yantra-users.json`, `.yantra-sessions.json`, `.yantra-credits.json`, `.yantra-hosted.json`, `.yantra-keys.json`, `.yantra-mcp-servers.json`, `.yantra-models.json`, `.yantra-selfhost-settings.json`, `.yantra-projects.json`, and `models/`. They are git-ignored.
