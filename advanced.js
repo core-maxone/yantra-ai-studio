@@ -2876,7 +2876,7 @@
           </div>
           <div class="setup-landing-foot">
             <span>Switch setup</span>
-            ${Object.entries(SETUP_LANDINGS).map(([key, val]) => `<button type="button" class="setup-landing-switch ${key===mode?'active':''}" data-setup-enter="${key}">${val.kicker}</button>`).join('')}
+            ${Object.entries(SETUP_LANDINGS).map(([key, val]) => `<button type="button" class="setup-landing-switch ${key===mode?'active':''}" data-setup-enter="${key}" data-setup-label="${val.kicker}">${val.kicker}</button>`).join('')}
           </div>
         </div>
       </div>`;
