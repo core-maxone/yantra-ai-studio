@@ -3521,9 +3521,9 @@
   function syncHostedModelUi() {
     const host = document.getElementById('modelMenu'); if (!host) return;
     const mode = localStorage.getItem('yantra_setup_mode') || 'hosted';
-    if (mode === 'hosted' && !hostedCatalog.models.length && !loadHostedCatalog._pending) {
+    if (mode === 'hosted' && !hostedCatalog.models.length && !loadHostedCatalog._pending && Date.now() > (loadHostedCatalog._retryAt || 0)) {
       loadHostedCatalog._pending = true;
-      loadHostedCatalog(true).then(() => { loadHostedCatalog._pending = false; afterHostedCatalog(); });
+      loadHostedCatalog(true).then(() => { loadHostedCatalog._pending = false; if (!hostedCatalog.models.length) loadHostedCatalog._retryAt = Date.now() + 30000; afterHostedCatalog(); });
     }
     let panel = document.getElementById('hostedModelPanel');
     if (mode !== 'hosted') { if (panel) panel.hidden = true; host.querySelectorAll('.section,.row,.field,.custom-fields').forEach(el => { if (el.id !== 'hostedModelPanel') el.style.removeProperty('display'); }); return; }
@@ -4254,7 +4254,7 @@
         goAuthNext();
       } catch (error) {
         errorBox.hidden = false;
-        errorBox.textContent = error.message;
+        errorBox.textContent = /^networkerror|failed to fetch|load failed/i.test(error.message || '') ? 'Could not reach the server. Check that the server is running, then try again.' : error.message;
         submit.disabled = false;
         submit.textContent = 'Create account · get 100 credits';
       }
@@ -4910,7 +4910,7 @@
   mcpNavIcon.textContent = '⧉';
   mcpNav.append(mcpNavIcon, document.createTextNode(' MCP servers'));
   libraryNav.append(usageNav, modelsNav, promptsNav, memoryNav, councilNav, batchNav, canvasNav, selfhostNav, mcpNav);
-  $('.recent-label')?.before(libraryLabel, libraryNav);
+  $('#historyList')?.after(libraryLabel, libraryNav);
   usageNav.onclick = () => { navigateTo('usage'); };
   modelsNav.onclick = () => { navigateTo('models'); };
   promptsNav.onclick = () => { navigateTo('prompts'); };
@@ -5111,7 +5111,7 @@
   setupBox.innerHTML = '<div class="nav-label">Setup</div><div class="setup-btns">' +
     [['hosted','YANTRA Hosted'],['third-party', 'Third Party API'], ['local', 'Local Hosting'], ['cloud', 'Cloud Self-Hosting']].map(([value, label]) => `<button type="button" class="setup-btn" data-setup-mode="${value}" aria-pressed="false">${label}</button>`).join('') +
     '</div><div class="setup-remote" id="setupRemoteLine"></div>';
-  $('.main-nav')?.after(setupBox);
+  $('#historyList')?.after(setupBox);
   setupBox.querySelectorAll('[data-setup-mode]').forEach(btn => {
     btn.onclick = () => enterSetup(btn.dataset.setupMode);
   });

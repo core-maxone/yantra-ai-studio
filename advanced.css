@@ -4,6 +4,8 @@
 .workspace { overflow: hidden; }
 .sidebar { overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 .history-list { flex: 1 1 auto; min-height: 36px; overflow-y: auto; }
+.history-list > * { flex: none; }
+.history-item { flex: none; }
 .sidebar-bottom { flex: none; padding-bottom: 2px; }
 .usage-card { flex: none; }
 .composer-wrap { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
@@ -965,7 +967,7 @@ button:focus-visible { outline-offset: 1px; }
 
 [hidden] { display: none !important; }
 .sidebar > * { flex-shrink: 0; }
-.sidebar > .history-list { flex: 1 1 auto; min-height: 36px; }
+.sidebar > .history-list { flex: 1 1 auto; min-height: 140px; max-height: 45vh; }
 .session-search { flex: none; }
 .modality-label { margin-top: 1rem; }
 .provider-selectors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 8px; }
@@ -1327,8 +1329,8 @@ body:has(.sidebar.open) .sidebar-scrim { display: block; }
 .setup-active { display: none; position: absolute; top: 12px; right: 12px; padding: 3px 8px; border: 1px solid #55662f; border-radius: 999px; background: #1c2611; color: #c6f16d; font-size: 8.5px; letter-spacing: .06em; text-transform: uppercase; }
 .setup-card.active .setup-active { display: inline-flex; }
 .setup-switcher { margin-top: 2px; }
-.setup-btns { display: grid; gap: 4px; padding: 0 2px; }
-.setup-btn { height: 30px; padding: 0 9px; border: 1px solid #262c31; border-radius: 6px; background: #14171a; color: #a7adb0; font-size: 10.5px; text-align: left; cursor: pointer; }
+.setup-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 0 2px; }
+.setup-btn { height: 26px; padding: 0 6px; border: 1px solid #262c31; border-radius: 6px; background: #14171a; color: #a7adb0; font-size: 9.5px; text-align: center; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .setup-btn:hover { border-color: #3f4a2c; color: #edeff0; }
 .setup-btn.active { background: #222b16; border-color: #55662f; color: #eef5e2; }
 .setup-remote { padding: 6px 8px 0; color: #6d7377; font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

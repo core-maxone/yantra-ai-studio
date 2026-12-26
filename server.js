@@ -2122,6 +2122,7 @@ async function handleRequest(req, res) {
     return;
   }
   if (origin && !corsOk && (req.method === 'POST' || url.pathname.startsWith('/api/'))) {
+    res._corsOrigin = '*';
     return sendJson(res, 403, { error: 'Origin is not allowed.' });
   }
   if (req.method === 'GET' && url.pathname === '/') {
