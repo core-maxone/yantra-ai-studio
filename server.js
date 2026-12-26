@@ -2058,7 +2058,8 @@ async function handleAdminPost(req, res, url, body) {
 const PUBLIC_FILES = new Map([
   ['/', 'index.html'], ['/index.html', 'index.html'], ['/styles.css', 'styles.css'], ['/advanced.css', 'advanced.css'],
   ['/app.js', 'app.js'], ['/advanced.js', 'advanced.js'], ['/migrate.js', 'migrate.js'], ['/sw.js', 'sw.js'],
-  ['/manifest.webmanifest', 'manifest.webmanifest'], ['/icon.svg', 'icon.svg']
+  ['/manifest.webmanifest', 'manifest.webmanifest'], ['/icon.svg', 'icon.svg'],
+  ['/icons/icon-192.png', 'icons/icon-192.png'], ['/icons/icon-512.png', 'icons/icon-512.png'], ['/icons/icon-512-maskable.png', 'icons/icon-512-maskable.png']
 ]);
 const SPA_ROUTES = new Set(['home','chat','image','video','selfhost','cloud','mcp','login','signup','account','admin','usage','models','prompts','projects','memory','council','batch','canvas']);
 const SETUP_PREFIXES = new Set(['yh','tpa','lh','csh']);

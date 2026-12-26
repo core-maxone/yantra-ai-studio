@@ -1,5 +1,5 @@
-﻿const CACHE = 'yantra-shell-v12';
-const SHELL = ['/', '/index.html', '/styles.css', '/advanced.css', '/migrate.js', '/app.js', '/advanced.js', '/icon.svg', '/manifest.webmanifest'];
+﻿const CACHE = 'yantra-shell-v13';
+const SHELL = ['/', '/index.html', '/styles.css', '/advanced.css', '/migrate.js', '/app.js', '/advanced.js', '/icon.svg', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-512-maskable.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -31,7 +31,7 @@
     if (!url || !url.startsWith('/api/')) return nativeFetch(input, init);
     const headers = new Headers(init.headers || {});
     if (remote.apiKey && !headers.has('authorization')) headers.set('authorization', `Bearer ${remote.apiKey}`);
-    return nativeFetch(remote.baseUrl.replace(/\/+$/, '') + url, { ...init, headers });
+    return nativeFetch(remote.baseUrl.replace(/\/+$/, '') + url, { ...init, credentials: init.credentials || 'include', headers });
   };
 
   function inlineMarkdown(escaped) {
@@ -2678,8 +2678,14 @@
     loadProjects();
   }
 
+  const friendlyFetchError = error => (/^networkerror|failed to fetch|load failed|network request failed/i.test(String(error?.message || '')) || error?.name === 'TypeError')
+    ? 'Could not reach the server. Check that the server is running, then try again.'
+    : (error?.message || 'Request failed.');
   const selfhostFetch = async (path, options = {}) => {
-    const res = await fetch(path, { headers: { 'content-type': 'application/json' }, ...options });
+    let res;
+    try {
+      res = await fetch(path, { headers: { 'content-type': 'application/json' }, ...options });
+    } catch (error) { throw new Error(friendlyFetchError(error)); }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
@@ -4215,7 +4221,7 @@
   function renderSignupPage() {
     const view = prepareStudioView('auth-view usage-view');
     $('#topMode').textContent = 'Create account';
-    authCardShell(view, 'Create your account', 'Free forever plan with 100 welcome credits. The first account on this server becomes the admin.');
+    authCardShell(view, 'Create your account', 'Free forever plan with 50 welcome credits. The first account on this server becomes the admin.');
     const fields = view.querySelector('#authFields');
     fields.innerHTML = `
       <label>Full name<input id="signupName" type="text" autocomplete="name" placeholder="Ada Lovelace" required></label>
@@ -4250,13 +4256,13 @@
       try {
         const out = await selfhostFetch('/api/auth/signup', { method: 'POST', body: JSON.stringify({ name: view.querySelector('#signupName').value.trim(), email: view.querySelector('#signupEmail').value.trim(), password }) });
         await refreshAuthState();
-        toast(out.user?.role === 'admin' ? 'Admin account created — welcome!' : 'Account created — 100 welcome credits added');
+        toast(out.user?.role === 'admin' ? 'Admin account created — welcome!' : 'Account created — 50 welcome credits added');
         goAuthNext();
       } catch (error) {
         errorBox.hidden = false;
-        errorBox.textContent = /^networkerror|failed to fetch|load failed/i.test(error.message || '') ? 'Could not reach the server. Check that the server is running, then try again.' : error.message;
+        errorBox.textContent = error.message;
         submit.disabled = false;
-        submit.textContent = 'Create account · get 100 credits';
+        submit.textContent = 'Create account · get 50 credits';
       }
     };
   }

@@ -50,7 +50,19 @@ npm start            # or: node server.js
 
 Open <http://127.0.0.1:4173>. There is nothing to install and no build step.
 
-On first run no account exists yet. Sign up from the UI - the first account becomes `admin` when no legacy admin password is configured - or seed an admin with environment variables (see [Configuration](#configuration)).
+### Desktop / installed app
+
+YANTRA is a PWA: in Chrome, Edge, Firefox or any Chromium browser, open the URL above and choose **Install app** from the browser menu to get a standalone window with its own icon on Windows, Linux and Android (macOS Safari does not support PWA installs).
+
+For a one-command desktop experience on any OS:
+
+```bash
+npm run desktop      # or: node desktop.js
+```
+
+This starts the server with data stored in `~/.yantra` and opens the app in your default browser. Press `Ctrl+C` in the terminal to stop it.
+
+Sign up from the UI — the first account becomes `admin` when no legacy admin password is configured — or seed an admin with environment variables (see [Configuration](#configuration)).
 
 ### Run the tests
 
