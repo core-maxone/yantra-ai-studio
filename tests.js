@@ -78,7 +78,42 @@ test('projects API registers, browses and confines local folders',async t=>{
  const escapeWrite=await post({action:'write',root:real,path:'../'+path.basename(outside),content:'hacked'});
  assert.equal(escapeWrite.status,403);
  assert.equal(fs.readFileSync(outside,'utf8'),'secret');
+ const created=await post({action:'write',root:real,path:'src/new.js',content:'export const ok = true;\n',create:true});
+ assert.equal(created.status,200);
+ const createdBody=await created.json();
+ assert.equal(createdBody.created,true);
+ assert.equal(fs.readFileSync(path.join(dir,'src','new.js'),'utf8'),'export const ok = true;\n');
+ const createdEscape=await post({action:'write',root:real,path:'../'+path.basename(outside),content:'x',create:true});
+ assert.equal(createdEscape.status,403);
+ assert.equal(fs.readFileSync(outside,'utf8'),'secret');
+ const missingNoCreate=await post({action:'write',root:real,path:'src/missing.js',content:'x'});
+ assert.equal(missingNoCreate.status,404);
+ const run=await post({action:'run',root:real,command:'node -e "console.log(require(\'fs\').existsSync(\'src/new.js\'))"'});
+ assert.equal(run.status,200);
+ const runBody=await run.json();
+ assert.equal(runBody.code,0);
+ assert.match(runBody.stdout,/true/);
+ const failed=await post({action:'run',root:real,command:'node -e "process.exit(3)"'});
+ const failedBody=await failed.json();
+ assert.equal(failedBody.ok,false);
+ assert.equal(failedBody.code,3);
+ const runOutside=await post({action:'run',root:os.tmpdir(),command:'echo hi'});
+ assert.equal(runOutside.status,403);
  const removed=await post({action:'remove',path:real});assert.equal(removed.status,200);assert.equal((await removed.json()).projects.length,0);
+});
+
+test('agent shell commands can be disabled with an environment variable',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'yantra-agent-'));
+ const projectsFile=path.join(dir,'projects.json');
+ const port=10600+Math.floor(Math.random()*300),child=spawn(process.execPath,[serverScript],{env:{...process.env,PORT:String(port),YANTRA_PROJECTS_FILE:projectsFile,YANTRA_AGENT_SHELL:'0'},stdio:'ignore'});
+ t.after(()=>{child.kill();try{fs.rmSync(dir,{recursive:true,force:true})}catch{}});
+ const base=`http://127.0.0.1:${port}`;let ready=false;for(let i=0;i<50;i++){try{ready=(await fetch(`${base}/api/health`)).ok;if(ready)break}catch{}await new Promise(r=>setTimeout(r,80))}assert.ok(ready);
+ const real=fs.realpathSync(dir);
+ const post=body=>fetch(`${base}/api/projects`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+ await post({path:real});
+ const disabled=await post({action:'run',root:real,command:'echo hi'});
+ assert.equal(disabled.status,403);
+ assert.match((await disabled.json()).error,/YANTRA_AGENT_SHELL/);
 });
 
 test('project RAG index retrieves the most relevant file',async t=>{

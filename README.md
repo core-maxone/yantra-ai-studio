@@ -30,6 +30,7 @@ It is still **zero npm dependencies** - the server uses only the Node.js standar
 | Memory | Saved memories injected into conversations (switch off per device) |
 | Council | Ask several models the same question, then let a judge model synthesize the answers |
 | Batch | Run one prompt template over many project files at once |
+| Agent | Give a task and let the agent inspect files, edit them, run commands in the project, and report a summary — with per-step review and saved run history |
 | Canvas | Markdown/code artifact editor with live preview, version history and line diffs |
 | Prompts | Reusable prompt library with `{{selection}}` placeholders |
 | Power tools | Command palette (`Ctrl/⌘ K`), slash commands, themes, voice dictation, text-to-speech, conversation compression, JSON mode, provider web search, safe calculator tool |
@@ -128,8 +129,8 @@ The four modes are prefixes in the SPA router and each enables a different featu
 
 | Mode | Prefix | Name | Enabled pages |
 | --- | --- | --- | --- |
-| Hosted | `/yh/` | YANTRA Hosted | home, setup, chat, image, video, prompts, projects, memory, council, batch, canvas, account, admin, login, signup |
-| Third-party | `/tpa/` | Third Party API | home, setup, chat, image, video, models, usage, prompts, projects, memory, council, batch, canvas, account, login, signup |
+| Hosted | `/yh/` | YANTRA Hosted | home, setup, chat, image, video, agent, prompts, projects, memory, council, batch, canvas, account, admin, login, signup |
+| Third-party | `/tpa/` | Third Party API | home, setup, chat, image, video, models, usage, agent, prompts, projects, memory, council, batch, canvas, account, login, signup |
 | Local | `/lh/` | Local Hosting | all of the above plus Self-Host console and MCP servers |
 | Cloud | `/csh/` | Cloud Self-Hosting | Local pages plus the Cloud server configuration page |
 
@@ -208,6 +209,8 @@ All variables are optional. Defaults are safe for local use.
 | `ALLOW_PRIVATE_ENDPOINTS` | unset | `1` allows custom provider/engine URLs that resolve to private/loopback addresses |
 | `YANTRA_MAX_DOWNLOAD_MB` | `50` | Max size of a model file download |
 | `YANTRA_MODELS_DIR` | `<data>/models` | Where downloaded model files are stored |
+| `YANTRA_AGENT_SHELL` | unset (enabled) | Set `0` to disable agent shell commands in `POST /api/projects` with `{ action: "run" }` |
+| `YANTRA_AGENT_ALLOW_REMOTE` | unset | Set `1` to allow agent commands from callers other than this computer |
 | `YANTRA_ADMIN_EMAIL`, `YANTRA_ADMIN_PASSWORD`, `YANTRA_ADMIN_NAME` | unset | Seed an initial admin account on boot |
 | `YANTRA_DEV_RESET_TOKEN` | unset | `1` returns `devResetToken` from forgot-password (development only) |
 | `YANTRA_PROJECTS_FILE` | `<data>/.yantra-projects.json` | Registered project roots |
@@ -350,7 +353,7 @@ See [MCP integration](#mcp-integration).
 | Method | Route | Description |
 | --- | --- | --- |
 | `GET` | `/api/projects` | List registered project roots |
-| `POST` | `/api/projects` | `{ path }` register; `{ action: "remove", path }` unregister; `{ action: "index", root }`; `{ action: "query", root, query, limit }`; `{ action: "write", root, path, content }` |
+| `POST` | `/api/projects` | `{ path }` register; `{ action: "remove", path }` unregister; `{ action: "index", root }`; `{ action: "query", root, query, limit }`; `{ action: "write", root, path, content, create? }` write or create a file inside a registered project; `{ action: "run", root, command, timeoutMs? }` run a shell command inside a registered project root |
 | `GET` | `/api/projects/tree?root=&dir=` | Browse a registered project |
 | `GET` | `/api/projects/file?root=&path=` | Read a text file (≤ 512 KB) |
 | `GET` | `/api/fs/roots` | Filesystem roots for the picker (**localhost only**) |
@@ -390,6 +393,7 @@ The index is cached in memory for 5 minutes per project root. Binary files and f
 - **API keys:** stored only as SHA-256; plaintext shown once on creation; secrets in MCP configs are masked in responses.
 - **SSRF protection:** custom API base URLs and model-download URLs are resolved and rejected if they point at loopback, private, link-local, reserved or metadata ranges, unless `ALLOW_PRIVATE_ENDPOINTS=1` for provider endpoints.
 - **Path confinement:** project reads and writes resolve symlinks with `realpath` and are rejected if they escape a registered root; unregistered roots are rejected entirely. Model file names are rejected if they contain path separators.
+- **Agent command confinement:** `POST /api/projects` with `{ action: "run" }` executes a shell command inside a registered project root only. Command length is capped, output is truncated, and by default callers must originate from this computer (`127.0.0.1`); set `YANTRA_AGENT_ALLOW_REMOTE=1` to allow remote callers, or `YANTRA_AGENT_SHELL=0` to disable agent commands entirely.
 - **Local-only endpoints:** filesystem browsing (`/api/fs/*`) is only available to direct loopback requests with no proxy-forwarding headers.
 - **Headers:** strict CSP on HTML, `x-content-type-options: nosniff`, `frame-ancestors 'none'`.
 - **Third-party mode privacy:** provider keys stay in browser `localStorage` and are forwarded per request; in hosted mode keys live in `.yantra-hosted.json` (0600) on the server.
@@ -461,6 +465,7 @@ Runtime files created next to the app unless `YANTRA_DATA_DIR` is set: `.yantra-
 - **Video generation** is only available through Google-compatible models and can take minutes; the server polls for up to ~3 minutes.
 - **Sessions and third-party keys live in one browser profile**; clearing site data removes them.
 - **Model downloads and engine restarts** require the engine/commands to be reachable on the server host and are sized/limited by the env vars above.
+- **Agent commands** run shell commands inside registered project roots on the server host. Output is capped at 64 KB per call and each command times out after up to 3 minutes; set `YANTRA_AGENT_SHELL=0` to disable them entirely.
 
 ## License
 

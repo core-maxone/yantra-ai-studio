@@ -43,6 +43,11 @@ const providers = {
 const PROJECTS_FILE = process.env.YANTRA_PROJECTS_FILE || dataPath('.yantra-projects.json');
 const LEGACY_PROJECTS_FILE = path.join(ROOT, '.askdo-projects.json');
 const PROJECT_MAX_FILE_BYTES = 512 * 1024;
+const AGENT_SHELL_ENABLED = process.env.YANTRA_AGENT_SHELL !== '0';
+const AGENT_ALLOW_REMOTE = process.env.YANTRA_AGENT_ALLOW_REMOTE === '1';
+const AGENT_MAX_COMMAND_CHARS = 2000;
+const AGENT_MAX_OUTPUT_BYTES = 64 * 1024;
+const AGENT_DEFAULT_TIMEOUT_MS = 60000;
 const SKIP_PROJECT_ENTRIES = new Set(['node_modules', '.git', '.svn', 'dist', 'build', '.next', '.nuxt', 'target', '__pycache__', '.venv', 'venv', '.cache', 'coverage']);
 const RAG_MAX_FILES = 2000;
 const RAG_MAX_BYTES = 20 * 1024 * 1024;
@@ -166,6 +171,66 @@ function resolveProject(rootValue, relativeValue) {
   try { real = fs.realpathSync(target); } catch { throw new HttpError(404, 'That path does not exist.'); }
   if (real !== root && !real.startsWith(root + path.sep)) throw new HttpError(403, 'That path is outside the project folder.');
   return { root, real };
+}
+function projectRelative(root, target) {
+  return path.relative(root, target).split(path.sep).join('/');
+}
+function writeProjectFile(rootValue, relativeValue, content, create) {
+  const root = readProjectRoots().find(item => path.resolve(item) === path.resolve(String(rootValue || '')));
+  if (!root) throw new HttpError(403, 'That project is not registered.');
+  if (typeof relativeValue !== 'string' || !relativeValue.trim()) throw new HttpError(400, 'Enter a file path.');
+  const target = path.resolve(root, relativeValue);
+  if (target === root || !target.startsWith(root + path.sep)) throw new HttpError(403, 'That path is outside the project folder.');
+  let real;
+  if (fs.existsSync(target)) {
+    real = fs.realpathSync(target);
+    if (real !== root && !real.startsWith(root + path.sep)) throw new HttpError(403, 'That path is outside the project folder.');
+    if (!fs.statSync(real).isFile()) throw new HttpError(400, 'That path is not a file.');
+  } else {
+    if (!create) throw new HttpError(404, 'That path does not exist.');
+    const parent = path.dirname(target);
+    let parentReal;
+    try { parentReal = fs.realpathSync(parent); } catch { throw new HttpError(404, 'The parent folder does not exist.'); }
+    if (parentReal !== root && !parentReal.startsWith(root + path.sep)) throw new HttpError(403, 'That path is outside the project folder.');
+    if (!fs.statSync(parentReal).isDirectory()) throw new HttpError(400, 'The parent path is not a folder.');
+    real = target;
+  }
+  const text = typeof content === 'string' ? content : '';
+  if (text.length > PROJECT_MAX_FILE_BYTES) throw new HttpError(413, 'Content is larger than 512 KB.');
+  const existed = fs.existsSync(target);
+  fs.writeFileSync(real, text);
+  return { ok: true, path: projectRelative(root, real), size: Buffer.byteLength(text), created: !existed };
+}
+function agentRunCommand(rootValue, command, timeoutMs, remote) {
+  if (!AGENT_SHELL_ENABLED) throw new HttpError(403, 'Agent shell commands are disabled (YANTRA_AGENT_SHELL=0).');
+  if (remote && !AGENT_ALLOW_REMOTE) throw new HttpError(403, 'Agent commands only run from this computer. Set YANTRA_AGENT_ALLOW_REMOTE=1 to allow remote callers.');
+  const { root, real } = resolveProject(rootValue, '.');
+  if (!fs.statSync(real).isDirectory()) throw new HttpError(400, 'That path is not a folder.');
+  const text = typeof command === 'string' ? command.trim() : '';
+  if (!text) throw new HttpError(400, 'Enter a command to run.');
+  if (text.length > AGENT_MAX_COMMAND_CHARS) throw new HttpError(413, `Commands are limited to ${AGENT_MAX_COMMAND_CHARS} characters.`);
+  const timeout = Math.min(180000, Math.max(1000, Number(timeoutMs) || AGENT_DEFAULT_TIMEOUT_MS));
+  const started = Date.now();
+  return new Promise(resolve => {
+    exec(text, { cwd: real, timeout, maxBuffer: AGENT_MAX_OUTPUT_BYTES, windowsHide: true, env: { ...process.env } }, (error, stdout, stderr) => {
+      let truncated = false;
+      const clip = value => {
+        const out = String(value || '');
+        if (out.length <= AGENT_MAX_OUTPUT_BYTES) return out;
+        truncated = true;
+        return out.slice(0, AGENT_MAX_OUTPUT_BYTES);
+      };
+      resolve({
+        ok: !error,
+        code: typeof error?.code === 'number' ? error.code : error ? 1 : 0,
+        timedOut: Boolean(error?.killed),
+        stdout: clip(stdout),
+        stderr: clip(stderr),
+        truncated,
+        durationMs: Date.now() - started
+      });
+    });
+  });
 }
 function projectTree(url) {
   const { root, real } = resolveProject(url.searchParams.get('root'), url.searchParams.get('dir'));
@@ -2191,13 +2256,10 @@ async function handleRequest(req, res) {
       if (url.pathname === '/api/projects') {
         if (body.action === 'index') { const { root } = resolveProject(body.root, '.'); const index = buildRagIndex(root); return sendJson(res, 200, { root, files: index.files, chunks: index.chunks.length, bytes: index.bytes }); }
         if (body.action === 'query') { const { root } = resolveProject(body.root, '.'); return sendJson(res, 200, { root, ...queryRagIndex(root, String(body.query || ''), Number(body.limit) || 6) }); }
-        if (body.action === 'write') {
-          const { root, real } = resolveProject(body.root, body.path);
-          if (!fs.statSync(real).isFile()) throw new HttpError(400, 'That path is not a file.');
-          const content = typeof body.content === 'string' ? body.content : '';
-          if (content.length > PROJECT_MAX_FILE_BYTES) throw new HttpError(413, 'Content is larger than 512 KB.');
-          fs.writeFileSync(real, content);
-          return sendJson(res, 200, { ok: true, path: path.relative(root, real).split(path.sep).join('/'), size: Buffer.byteLength(content) });
+        if (body.action === 'write') return sendJson(res, 200, writeProjectFile(body.root, body.path, body.content, body.create === true));
+        if (body.action === 'run') {
+          const remote = !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress || '');
+          return sendJson(res, 200, await agentRunCommand(body.root, body.command, body.timeoutMs, remote));
         }
         return sendJson(res, 200, { projects: body.action === 'remove' ? unregisterProject(body.path) : registerProject(body.path) });
       }

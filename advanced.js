@@ -4,13 +4,13 @@
   const $adv = (selector, root = document) => root.querySelector(selector);
 
   const SETUP_FEATURES = {
-    hosted: ['home', 'setup-landing', 'chat', 'image', 'video', 'prompts', 'projects', 'memory', 'council', 'batch', 'canvas', 'account', 'admin', 'login', 'signup'],
-    'third-party': ['home', 'setup-landing', 'chat', 'image', 'video', 'models', 'usage', 'prompts', 'projects', 'memory', 'council', 'batch', 'canvas', 'account', 'login', 'signup'],
-    local: ['home', 'setup-landing', 'chat', 'image', 'video', 'selfhost', 'mcp', 'models', 'usage', 'prompts', 'projects', 'memory', 'council', 'batch', 'canvas', 'account', 'login', 'signup'],
-    cloud: ['home', 'setup-landing', 'chat', 'image', 'video', 'cloud', 'selfhost', 'mcp', 'models', 'usage', 'prompts', 'projects', 'memory', 'council', 'batch', 'canvas', 'account', 'login', 'signup']
+    hosted: ['home', 'setup-landing', 'chat', 'image', 'video', 'agent', 'prompts', 'projects', 'memory', 'council', 'batch', 'canvas', 'account', 'admin', 'login', 'signup'],
+    'third-party': ['home', 'setup-landing', 'chat', 'image', 'video', 'agent', 'models', 'usage', 'prompts', 'projects', 'memory', 'council', 'batch', 'canvas', 'account', 'login', 'signup'],
+    local: ['home', 'setup-landing', 'chat', 'image', 'video', 'agent', 'selfhost', 'mcp', 'models', 'usage', 'prompts', 'projects', 'memory', 'council', 'batch', 'canvas', 'account', 'login', 'signup'],
+    cloud: ['home', 'setup-landing', 'chat', 'image', 'video', 'agent', 'cloud', 'selfhost', 'mcp', 'models', 'usage', 'prompts', 'projects', 'memory', 'council', 'batch', 'canvas', 'account', 'login', 'signup']
   };
   const SETUP_NAMES = { hosted: 'YANTRA Hosted', 'third-party': 'Third Party API', local: 'Local Hosting', cloud: 'Cloud Self-Hosting' };
-  const ROUTE_LABELS = { home: 'Home', chat: 'Chat', image: 'Image studio', video: 'Video studio', selfhost: 'Self-Host console', cloud: 'Cloud server', mcp: 'MCP servers', usage: 'Usage', models: 'Models', prompts: 'Prompt library', projects: 'Projects', memory: 'Memory', council: 'Council', batch: 'Batch', canvas: 'Canvas', account: 'Account', admin: 'Admin console' };
+  const ROUTE_LABELS = { home: 'Home', chat: 'Chat', image: 'Image studio', video: 'Video studio', selfhost: 'Self-Host console', cloud: 'Cloud server', mcp: 'MCP servers', usage: 'Usage', models: 'Models', prompts: 'Prompt library', projects: 'Projects', memory: 'Memory', council: 'Council', batch: 'Batch', canvas: 'Canvas', agent: 'Agent', account: 'Account', admin: 'Admin console' };
   function featureAllowed(route, modeOverride) {
     const mode = modeOverride || localStorage.getItem('yantra_setup_mode') || 'hosted';
     return (SETUP_FEATURES[mode] || SETUP_FEATURES.hosted).includes(route);
@@ -866,6 +866,7 @@
     { name: '/compress', description: 'Summarize this chat to save context', run: () => compressConversation() },
     { name: '/memory', description: 'Open the Memory page', feature: 'memory', run: () => { navigateTo('memory'); } },
     { name: '/council', description: 'Ask several models at once', feature: 'council', run: () => { navigateTo('council'); } },
+    { name: '/agent', description: 'Run a multi-step agent inside a project', feature: 'agent', run: () => { navigateTo('agent'); } },
     { name: '/export', description: 'Export the current chat', run: () => exportCurrent() },
     { name: '/import', description: 'Import chats from a file', run: () => $('#importChatsFile').click() },
     { name: '/compare', description: 'Compare two models', feature: 'models', run: () => $('#compareToggle').click() },
@@ -2733,7 +2734,7 @@
     const actionDefs = [['chat', 'New chat', '/chat', 'primary'], ['image', 'Image studio', '/image', ''], ['video', 'Video studio', '/video', ''], ['selfhost', 'Self-Host console', '/selfhost', ''], ['cloud', 'Cloud server', '/cloud', ''], ['models', 'Models', '/models', ''], ['mcp', 'MCP servers', '/mcp', '']];
     const actions = actionDefs.filter(([r]) => can(r));
     const chats = Object.values(sessions).sort((a, b) => b.updated - a.updated).slice(0, 8);
-    const libraryDefs = [['projects', 'Projects'], ['prompts', 'Prompt library'], ['models', 'Models'], ['usage', 'Usage'], ['mcp', 'MCP servers'], ['memory', 'Memory'], ['council', 'Council'], ['batch', 'Batch'], ['canvas', 'Canvas']];
+    const libraryDefs = [['agent', 'Agent'], ['projects', 'Projects'], ['prompts', 'Prompt library'], ['models', 'Models'], ['usage', 'Usage'], ['mcp', 'MCP servers'], ['memory', 'Memory'], ['council', 'Council'], ['batch', 'Batch'], ['canvas', 'Canvas']];
     const libraryLinks = libraryDefs.filter(([r]) => can(r));
     const showEngines = can('selfhost');
     const showMcp = can('mcp');
@@ -3206,7 +3207,7 @@
   async function syncCreditsAccount() {
     try {
       const acc = await selfhostFetch('/api/credits/account');
-      if (acc && typeof acc.balanceUsd === 'number') { setBalance(acc.balanceUsd); return acc; }
+      if (acc && typeof acc.balanceUsd === 'number') { setBalance(acc.balanceUsd); updateSidebarCredits(); return acc; }
     } catch { /* keep the locally cached balance */ }
     return null;
   }
@@ -3267,6 +3268,7 @@
       try {
         const acc = await selfhostFetch('/api/credits/purchase', { method: 'POST', body: JSON.stringify({ packageId: pack.id, paymentLast4: number.slice(-4) }) });
         setBalance(acc.balanceUsd);
+        updateSidebarCredits();
         renderCreditsModal(modal, acc);
         const success = modal.querySelector('#creditsSuccess');
         success.hidden = false;
@@ -3559,6 +3561,274 @@
     return candidate === 'image' || candidate === 'video' ? candidate : 'chat';
   };
 
+  const SETUP_SIDEBAR_META = {
+    hosted: { kicker: 'Setup 01 · YANTRA Hosted', title: 'Account & credits' },
+    'third-party': { kicker: 'Setup 02 · Third Party API', title: 'AI providers' },
+    local: { kicker: 'Setup 03 · Local Hosting', title: 'Local engines' },
+    cloud: { kicker: 'Setup 04 · Cloud Self-Hosting', title: 'Remote server' }
+  };
+  const SETUP_SIDEBAR_NOTES = {
+    hosted: ['Usage uses credits', 'Credits are deducted from your hosted balance at admin pricing. Estimates stay on this device.'],
+    'third-party': ['Usage is estimated', 'Provider usage reports are authoritative. Set a local cap to get an extra warning before generating.'],
+    local: ['Local usage is estimated', 'Local engines do not charge per token. Estimates are stored on this device.'],
+    cloud: ['Usage is estimated', 'Your cloud provider bills the remote server. Usage reports are authoritative.']
+  };
+  let setupSidebarKey = '';
+  let sidebarLocalRequest = 0;
+
+  function bindSidebarNav(box) {
+    box.querySelectorAll('[data-sidebar-nav]').forEach(btn => {
+      btn.onclick = () => navigateTo(btn.dataset.sidebarNav);
+    });
+  }
+
+  function hostedModelCounts() {
+    const models = (hostedCatalog.models || []).filter(m => m.enabled !== false);
+    const count = kind => models.filter(m => m.kind === kind).length;
+    return { total: models.length, chat: count('chat'), image: count('image'), video: count('video') };
+  }
+
+  function sidebarHostedModelsMarkup() {
+    const counts = hostedModelCounts();
+    if (!counts.total) {
+      return {
+        label: 'None configured',
+        body: '<p class="setup-sidebar-note">No hosted models yet. Ask an admin to add providers and models in Admin → Hosted models.</p>'
+      };
+    }
+    return {
+      label: `${counts.total} model${counts.total === 1 ? '' : 's'}`,
+      body: `<div class="sidebar-pill-row">
+        <span class="sidebar-pill"><strong>${counts.chat}</strong>Chat</span>
+        <span class="sidebar-pill"><strong>${counts.image}</strong>Image</span>
+        <span class="sidebar-pill"><strong>${counts.video}</strong>Video</span>
+      </div>`
+    };
+  }
+
+  function updateSidebarCredits() {
+    const box = document.getElementById('setupSidebar');
+    if (!box) return;
+    const balanceEl = box.querySelector('[data-sidebar-balance]');
+    const creditsEl = box.querySelector('[data-sidebar-credits]');
+    if (balanceEl) balanceEl.textContent = `$${balance.toFixed(2)}`;
+    if (creditsEl) creditsEl.textContent = `${Math.round(balance * 100).toLocaleString()} credits`;
+  }
+
+  function updateSidebarHostedCatalog() {
+    const box = document.getElementById('setupSidebar');
+    if (!box || box.dataset.mode !== 'hosted') return;
+    const countEl = box.querySelector('#sidebarHostedCount');
+    const breakdownEl = box.querySelector('#sidebarHostedBreakdown');
+    const info = sidebarHostedModelsMarkup();
+    if (countEl) countEl.textContent = info.label;
+    if (breakdownEl) breakdownEl.innerHTML = info.body;
+  }
+
+  function renderHostedSidebar(box) {
+    const user = currentUser;
+    const legacy = !user && currentAuthInfo?.legacyAdmin;
+    const models = sidebarHostedModelsMarkup();
+    let account;
+    if (user) {
+      account = `
+        <div class="setup-sidebar-card">
+          <div class="setup-sidebar-head">
+            <span class="setup-sidebar-title">Account</span>
+            <button type="button" class="setup-sidebar-link" data-sidebar-nav="account">Manage</button>
+          </div>
+          <div class="sidebar-account">
+            <span class="account-avatar small">${esc(authInitials(user))}</span>
+            <span class="sidebar-account-copy"><strong>${esc(user.name)}</strong><small>${esc(user.email)} · ${esc(user.role)}</small></span>
+          </div>
+          <div class="sidebar-credit-box">
+            <div class="sidebar-kv"><span>Credits balance</span><strong data-sidebar-balance>$0.00</strong></div>
+            <div class="sidebar-kv"><span>Credits</span><strong data-sidebar-credits>0 credits</strong></div>
+          </div>
+          <div class="setup-sidebar-actions">
+            <button type="button" class="sidebar-btn primary" data-sidebar-buy>Buy credits</button>
+            <button type="button" class="sidebar-btn" data-sidebar-nav="account">Account</button>
+            ${user.role === 'admin' ? '<button type="button" class="sidebar-btn" data-sidebar-nav="admin">Admin console</button>' : ''}
+          </div>
+        </div>`;
+    } else if (legacy) {
+      account = `
+        <div class="setup-sidebar-card">
+          <div class="setup-sidebar-head"><span class="setup-sidebar-title">Admin session</span><span class="setup-sidebar-pill">Legacy</span></div>
+          <p class="setup-sidebar-note">Signed in with the legacy admin password. Sign in with an account to track credits and profile details.</p>
+          <div class="setup-sidebar-actions">
+            <button type="button" class="sidebar-btn primary" data-sidebar-nav="login">Sign in</button>
+            <button type="button" class="sidebar-btn" data-sidebar-nav="admin">Admin console</button>
+          </div>
+        </div>`;
+    } else {
+      account = `
+        <div class="setup-sidebar-card">
+          <div class="setup-sidebar-head"><span class="setup-sidebar-title">Account</span><span class="setup-sidebar-pill warn">Not signed in</span></div>
+          <p class="setup-sidebar-note">Sign in to use admin-managed models with your credits. New accounts get 50 free credits.</p>
+          <div class="setup-sidebar-actions">
+            <button type="button" class="sidebar-btn primary" data-sidebar-nav="login">Sign in</button>
+            <button type="button" class="sidebar-btn" data-sidebar-nav="signup">Create account</button>
+          </div>
+        </div>`;
+    }
+    box.innerHTML = `${account}
+      <div class="setup-sidebar-card">
+        <div class="setup-sidebar-head"><span class="setup-sidebar-title">Hosted models</span><span class="setup-sidebar-pill" id="sidebarHostedCount">${esc(models.label)}</span></div>
+        <div id="sidebarHostedBreakdown">${models.body}</div>
+        <p class="setup-sidebar-note">Admin-managed models with no API key needed — usage comes out of your credit balance.</p>
+      </div>`;
+    bindSidebarNav(box);
+    box.querySelector('[data-sidebar-buy]')?.addEventListener('click', () => openCreditsModal());
+    updateSidebarCredits();
+    if (!(hostedCatalog.models || []).length) loadHostedCatalog().then(updateSidebarHostedCatalog);
+    if (user) syncCreditsAccount().then(updateSidebarCredits);
+  }
+
+  function renderLocalSidebar(box) {
+    box.innerHTML = `
+      <div class="setup-sidebar-card">
+        <div class="setup-sidebar-head">
+          <span class="setup-sidebar-title">This machine</span>
+          <span class="setup-sidebar-head-actions">
+            <span class="setup-sidebar-pill" id="sidebarLocalPill">Checking…</span>
+            <button type="button" class="setup-sidebar-link" id="sidebarLocalRefresh">Refresh</button>
+          </span>
+        </div>
+        <div class="sidebar-remote-url" title="Local server address">${esc(location.host || 'localhost')}</div>
+        <div class="sidebar-engine-list" id="sidebarLocalEngines"><p class="setup-sidebar-note">Checking local engines…</p></div>
+        <p class="setup-sidebar-note" id="sidebarLocalNote">Runs on this machine through the Self-Host console. No per-token billing.</p>
+        <div class="setup-sidebar-actions">
+          <button type="button" class="sidebar-btn primary" data-sidebar-nav="selfhost">Self-Host console</button>
+          <button type="button" class="sidebar-btn" data-sidebar-nav="mcp">MCP servers</button>
+        </div>
+      </div>`;
+    bindSidebarNav(box);
+    box.querySelector('#sidebarLocalRefresh').onclick = () => loadSidebarLocalStatus(box, true);
+    loadSidebarLocalStatus(box);
+  }
+
+  async function loadSidebarLocalStatus(box, manual) {
+    const list = box.querySelector('#sidebarLocalEngines');
+    const note = box.querySelector('#sidebarLocalNote');
+    if (!list) return;
+    const requestId = ++sidebarLocalRequest;
+    if (manual) list.innerHTML = '<p class="setup-sidebar-note">Checking local engines…</p>';
+    try {
+      const status = await selfhostFetch('/api/selfhost/status');
+      if (requestId !== sidebarLocalRequest || box.dataset.mode !== 'local' || !box.isConnected) return;
+      const rows = [['Ollama', status.ollama], ['vLLM', status.vllm], ['ComfyUI', status.comfyui]];
+      const running = rows.filter(([, engine]) => engine?.running).length;
+      list.innerHTML = rows.map(([name, engine]) => `
+        <div class="sidebar-engine-row">
+          <span class="engine-dot ${engine?.running ? 'on' : 'off'}"></span>
+          <strong>${name}</strong>
+          <span class="sidebar-engine-state">${engine?.running ? `${engine.latencyMs} ms` : 'offline'}</span>
+        </div>`).join('');
+      if (note) note.textContent = status.asleep ? 'Server is asleep — wake it in the Self-Host console.' : 'Runs on this machine through the Self-Host console. No per-token billing.';
+      const pill = box.querySelector('#sidebarLocalPill');
+      if (pill) {
+        pill.textContent = status.asleep ? 'Asleep' : `${running}/3 running`;
+        pill.className = `setup-sidebar-pill ${status.asleep ? '' : running ? 'ok' : 'warn'}`;
+      }
+    } catch (error) {
+      if (requestId !== sidebarLocalRequest || box.dataset.mode !== 'local' || !box.isConnected) return;
+      list.innerHTML = `<p class="setup-sidebar-note">${/Authentication required/i.test(error.message) ? 'Sign in on the Self-Host console to see live engine status.' : esc(error.message)}</p>`;
+      const pill = box.querySelector('#sidebarLocalPill');
+      if (pill) { pill.textContent = 'Unavailable'; pill.className = 'setup-sidebar-pill warn'; }
+    }
+  }
+
+  function renderCloudSidebar(box) {
+    const remote = yantraRemote();
+    if (!remote) {
+      box.innerHTML = `
+        <div class="setup-sidebar-card">
+          <div class="setup-sidebar-head"><span class="setup-sidebar-title">Remote server</span><span class="setup-sidebar-pill warn">Not connected</span></div>
+          <p class="setup-sidebar-note">Point this app at YANTRA on a cloud GPU. Chat, studios and the Self-Host console then use that server.</p>
+          <div class="setup-sidebar-actions">
+            <button type="button" class="sidebar-btn primary" data-sidebar-nav="cloud">Configure cloud server</button>
+          </div>
+        </div>`;
+      bindSidebarNav(box);
+      return;
+    }
+    const base = remote.baseUrl.replace(/\/+$/, '');
+    box.innerHTML = `
+      <div class="setup-sidebar-card">
+        <div class="setup-sidebar-head"><span class="setup-sidebar-title">Remote server</span><span class="setup-sidebar-pill" id="sidebarCloudStatus">Saved</span></div>
+        <div class="sidebar-remote-url" title="${esc(remote.baseUrl)}">${esc(remote.baseUrl.replace(/^https?:\/\//, ''))}</div>
+        <div class="sidebar-kv"><span>Access key</span><strong>${remote.apiKey ? 'Saved' : 'Not set'}</strong></div>
+        <p class="setup-sidebar-note" id="sidebarCloudNote">Cloud mode routes API calls to this server. Test the connection or open its console.</p>
+        <div class="setup-sidebar-actions">
+          <button type="button" class="sidebar-btn primary" id="sidebarCloudTest">Test connection</button>
+          <button type="button" class="sidebar-btn" data-sidebar-nav="cloud">Configure</button>
+          <button type="button" class="sidebar-btn" id="sidebarCloudConsole">Console ↗</button>
+        </div>
+      </div>`;
+    bindSidebarNav(box);
+    const statusEl = box.querySelector('#sidebarCloudStatus');
+    const noteEl = box.querySelector('#sidebarCloudNote');
+    const testBtn = box.querySelector('#sidebarCloudTest');
+    testBtn.onclick = async () => {
+      const previous = testBtn.textContent;
+      testBtn.disabled = true;
+      testBtn.textContent = 'Testing…';
+      if (statusEl) { statusEl.textContent = 'Checking'; statusEl.className = 'setup-sidebar-pill'; }
+      try {
+        const { auth } = await testRemoteConnection(remote.baseUrl, remote.apiKey || '');
+        const rejected = Boolean(auth && auth.requireAuth && auth.authenticated === false);
+        if (statusEl) {
+          statusEl.textContent = rejected ? (remote.apiKey ? 'Key rejected' : 'Key required') : 'Connected';
+          statusEl.className = `setup-sidebar-pill ${rejected ? 'warn' : 'ok'}`;
+        }
+        if (noteEl) noteEl.textContent = rejected
+          ? (remote.apiKey ? 'Server reachable, but the saved API key was not accepted.' : 'Server reachable, but it requires an API key. Add one in Configure.')
+          : `Reachable${auth?.requireAuth ? ' · authenticated' : ''} · checked ${new Date().toLocaleTimeString()}`;
+      } catch (error) {
+        if (statusEl) { statusEl.textContent = 'Unreachable'; statusEl.className = 'setup-sidebar-pill warn'; }
+        if (noteEl) noteEl.textContent = error.message;
+      } finally {
+        testBtn.disabled = false;
+        testBtn.textContent = previous;
+      }
+    };
+    box.querySelector('#sidebarCloudConsole').onclick = () => window.open(`${base}/selfhost`, '_blank', 'noopener');
+  }
+
+  function renderSetupSidebar(mode, force) {
+    const panel = document.getElementById('settingsPanel');
+    if (panel) panel.dataset.setup = mode;
+    const meta = SETUP_SIDEBAR_META[mode] || SETUP_SIDEBAR_META.hosted;
+    const kicker = document.getElementById('panelKicker');
+    const title = document.getElementById('panelTitle');
+    if (kicker) kicker.textContent = meta.kicker;
+    if (title) title.textContent = meta.title;
+    const note = SETUP_SIDEBAR_NOTES[mode] || SETUP_SIDEBAR_NOTES.hosted;
+    const costTitle = document.getElementById('costNoteTitle');
+    const costText = document.getElementById('costNoteText');
+    if (costTitle) costTitle.textContent = note[0];
+    if (costText) costText.textContent = note[1];
+    const box = document.getElementById('setupSidebar');
+    if (!box) return;
+    if (mode === 'third-party') {
+      box.hidden = true; box.innerHTML = ''; box.removeAttribute('data-mode'); setupSidebarKey = 'third-party';
+      return;
+    }
+    const route = document.body.dataset.route || '';
+    const routeKey = mode === 'local' ? (route === 'selfhost' ? 'console' : 'workspace') : 'main';
+    const key = `${mode}|${routeKey}`;
+    if (!force && setupSidebarKey === key && box.dataset.mode === mode) return;
+    setupSidebarKey = key;
+    box.hidden = false;
+    box.dataset.mode = mode;
+    if (mode === 'hosted') renderHostedSidebar(box);
+    else if (mode === 'local') renderLocalSidebar(box);
+    else if (mode === 'cloud') renderCloudSidebar(box);
+    else { box.hidden = true; box.innerHTML = ''; }
+  }
+  window.refreshSetupSidebar = force => renderSetupSidebar(localStorage.getItem('yantra_setup_mode') || 'hosted', force !== false);
+
   function applySetupFeatureVisibility(modeArg) {
     const mode = modeArg || localStorage.getItem('yantra_setup_mode') || 'hosted';
     const allowed = new Set(SETUP_FEATURES[mode] || SETUP_FEATURES.hosted);
@@ -3577,11 +3847,11 @@
     if (libNav) libNav.hidden = !anyLib;
     if (libLabel) libLabel.hidden = !anyLib;
     document.querySelectorAll('[data-hosted-hide]').forEach(el => { el.hidden = hosted; });
+    document.querySelectorAll('[data-setup-panel]').forEach(el => { el.hidden = el.dataset.setupPanel !== mode; });
     ['toolsToggle', 'webSearchToggle', 'compareToggle'].forEach(id => { const el = document.getElementById(id); if (el) el.hidden = hosted; });
     const mcpWrap = document.getElementById('mcpQuickWrap');
     if (mcpWrap) mcpWrap.hidden = !allowed.has('mcp');
-    const panelTitle = document.querySelector('#settingsPanel .panel-header h2');
-    if (panelTitle) panelTitle.textContent = hosted ? 'Settings' : 'AI providers';
+    renderSetupSidebar(mode);
   }
   window.featureAllowed = featureAllowed;
 
@@ -3695,6 +3965,7 @@
         const { health } = await testRemoteConnection(baseUrl, apiKey);
         localStorage.setItem('yantra_remote_host', JSON.stringify({ baseUrl, ...(apiKey ? { apiKey } : {}) }));
         setSetupMode('cloud');
+        window.refreshSetupSidebar?.(true);
         showResult(`Connected to ${baseUrl}\n${JSON.stringify(health, null, 2)}\n\nThis app now talks to that server. Open the Self-Host console to manage it remotely.`);
         toast('Cloud self-hosting connected');
         const pill = view.querySelector('#cloudStatusPill');
@@ -4053,6 +4324,7 @@
       if (strong) strong.textContent = 'Sign in';
       if (small) small.textContent = 'Access credits & keys';
     }
+    if ((localStorage.getItem('yantra_setup_mode') || 'hosted') === 'hosted') renderSetupSidebar('hosted', true);
   }
   async function refreshAuthState() {
     try {
@@ -4684,6 +4956,7 @@
     syncHostedModelUi();
     if (typeof renderModels === 'function') renderModels();
     if (['image', 'video'].includes(document.body.dataset.route) && typeof renderStudio === 'function') renderStudio();
+    updateSidebarHostedCatalog();
   }
   loadHostedCatalog().then(afterHostedCatalog);
 
@@ -4843,6 +5116,14 @@
   const libraryNav = document.createElement('nav');
   libraryNav.className = 'main-nav library-nav';
   libraryNav.setAttribute('aria-label', 'Library');
+  const agentNav = document.createElement('button');
+  agentNav.type = 'button';
+  agentNav.className = 'nav-item';
+  agentNav.dataset.page = 'agent';
+  const agentIcon = document.createElement('span');
+  agentIcon.className = 'nav-icon';
+  agentIcon.textContent = '⟐';
+  agentNav.append(agentIcon, document.createTextNode(' Agent'));
   const usageNav = document.createElement('button');
   usageNav.type = 'button';
   usageNav.className = 'nav-item';
@@ -4915,8 +5196,9 @@
   mcpNavIcon.className = 'nav-icon';
   mcpNavIcon.textContent = '⧉';
   mcpNav.append(mcpNavIcon, document.createTextNode(' MCP servers'));
-  libraryNav.append(usageNav, modelsNav, promptsNav, memoryNav, councilNav, batchNav, canvasNav, selfhostNav, mcpNav);
+  libraryNav.append(agentNav, usageNav, modelsNav, promptsNav, memoryNav, councilNav, batchNav, canvasNav, selfhostNav, mcpNav);
   $('#historyList')?.after(libraryLabel, libraryNav);
+  agentNav.onclick = () => { navigateTo('agent'); };
   usageNav.onclick = () => { navigateTo('usage'); };
   modelsNav.onclick = () => { navigateTo('models'); };
   promptsNav.onclick = () => { navigateTo('prompts'); };
@@ -4938,7 +5220,7 @@
   $('.main-nav')?.append(projectsNav);
   projectsNav.onclick = () => { navigateTo('projects'); };
 
-  const routeNames = ['home', 'chat', 'image', 'video', 'selfhost', 'cloud', 'mcp', 'login', 'signup', 'account', 'admin', 'usage', 'models', 'prompts', 'projects', 'memory', 'council', 'batch', 'canvas'];
+  const routeNames = ['home', 'chat', 'image', 'video', 'selfhost', 'cloud', 'mcp', 'login', 'signup', 'account', 'admin', 'usage', 'models', 'prompts', 'projects', 'memory', 'council', 'batch', 'canvas', 'agent'];
   const SETUP_PREFIXES = { yh: 'hosted', tpa: 'third-party', lh: 'local', csh: 'cloud' };
   const SETUP_CODES = { hosted: 'yh', 'third-party': 'tpa', local: 'lh', cloud: 'csh' };
   function prefixForMode(mode) { return SETUP_CODES[mode] || 'yh'; }
@@ -5079,6 +5361,7 @@
     else if (route === 'council') renderCouncilPage();
     else if (route === 'batch') renderBatchPage();
     else if (route === 'canvas') renderCanvasPage();
+    else if (route === 'agent') renderAgentPage();
     else if (route === 'chat') handleChatRoute(param);
     else setMode(route);
   }
@@ -5891,6 +6174,568 @@
     };
     updatePreview();
     renderVersions();
+  }
+
+  const AGENT_TOOLS = new Set(['list_files', 'read_file', 'write_file', 'run_command', 'finish']);
+  const AGENT_TOOL_ALIASES = {
+    list: 'list_files', ls: 'list_files', list_files: 'list_files', listfiles: 'list_files',
+    read: 'read_file', read_file: 'read_file', open_file: 'read_file', view_file: 'read_file',
+    write: 'write_file', write_file: 'write_file', create_file: 'write_file', edit_file: 'write_file', save_file: 'write_file',
+    run: 'run_command', command: 'run_command', run_command: 'run_command', bash: 'run_command', shell: 'run_command', exec: 'run_command',
+    finish: 'finish', done: 'finish', answer: 'finish'
+  };
+  function agentLoadList(key, limit) {
+    const list = loadJSON(key, []);
+    return Array.isArray(list) ? list.filter(item => item && typeof item === 'object').slice(0, limit) : [];
+  }
+  function agentParseAction(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return null;
+    const unfenced = raw.replace(/^```(?:json|JSON)?\s*/, '').replace(/```\s*$/, '').trim();
+    const candidates = [unfenced];
+    const start = unfenced.indexOf('{'), end = unfenced.lastIndexOf('}');
+    if (start >= 0 && end > start) candidates.push(unfenced.slice(start, end + 1));
+    for (const candidate of candidates) {
+      try {
+        const parsed = JSON.parse(candidate);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+      } catch { /* try the next candidate */ }
+    }
+    return null;
+  }
+  function agentArg(action, ...keys) {
+    for (const key of keys) {
+      const value = action?.[key];
+      if (typeof value === 'string') return value;
+    }
+    return '';
+  }
+  function agentNormalizeAction(action) {
+    const tool = AGENT_TOOL_ALIASES[String(action.tool || action.action || action.name || '').toLowerCase().trim()] || '';
+    const normalized = {
+      tool,
+      thought: agentArg(action, 'thought', 'reasoning', 'reason', 'plan').trim(),
+      dir: agentArg(action, 'dir', 'directory', 'folder', 'path') || '.',
+      path: agentArg(action, 'path', 'file', 'filename'),
+      content: agentArg(action, 'content', 'text', 'code', 'file_content', 'body'),
+      command: agentArg(action, 'command', 'cmd', 'shell'),
+      summary: agentArg(action, 'summary', 'result', 'message', 'answer')
+    };
+    if (!AGENT_TOOLS.has(normalized.tool)) normalized.tool = '';
+    return normalized;
+  }
+  async function agentProjectGet(route, params) {
+    const response = await fetch(`${route}?${new URLSearchParams(params)}`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = Error(data.error || `Request failed (${response.status}).`);
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+  async function agentReadMaybe(root, file) {
+    try { return (await agentProjectGet('/api/projects/file', { root, path: file })).content; }
+    catch (error) { if (error.status === 404) return ''; throw error; }
+  }
+  function agentClip(text, limit) {
+    const value = String(text || '');
+    return value.length > limit ? `${value.slice(0, limit)}… [${value.length - limit} more chars]` : value;
+  }
+  function agentObservation(step) {
+    const args = step.tool === 'list_files' ? `dir="${step.dir}"`
+      : step.tool === 'read_file' ? `path="${step.path}"`
+      : step.tool === 'write_file' ? `path="${step.path}" (${step.content.length} chars)`
+      : step.tool === 'run_command' ? `command="${step.command}"`
+      : 'summary';
+    const body = agentClip(step.output || step.error || '', 2400);
+    return `#${step.n} ${step.tool} ${args} → ${step.status}${body ? `\n${body}` : ''}`;
+  }
+  function agentPrompt(context) {
+    const { task, rootName, steps, index, maxSteps } = context;
+    const observed = steps.slice(-8).map(agentObservation).join('\n\n') || '(nothing yet)';
+    return [
+      'You are YANTRA Agent, an autonomous assistant that completes tasks inside a local project folder by taking one small step at a time.',
+      `Project folder: ${rootName}`,
+      'Reply with ONE JSON object and nothing else - no markdown fences, no prose outside the JSON.',
+      'Schema: {"thought":"one short sentence","tool":"list_files|read_file|write_file|run_command|finish", ...arguments}',
+      'Arguments:',
+      '  list_files: {"dir":"relative/folder"}. Use "." for the project root.',
+      '  read_file: {"path":"relative/file"}',
+      '  write_file: {"path":"relative/file","content":"THE COMPLETE new file content"}. Never send a fragment or a diff.',
+      '  run_command: {"command":"one shell command run in the project root"}. No interactive or long-running commands.',
+      '  finish: {"summary":"what changed and how you verified it"}',
+      'Rules: inspect before editing, keep steps small, use relative paths inside the project, and call finish when the task is done or blocked.',
+      '',
+      `TASK: ${task}`,
+      '',
+      'WORK SO FAR:',
+      observed,
+      '',
+      index >= maxSteps ? `This is the final step (${index}/${maxSteps}). Reply with tool "finish" and your summary.` : `Next action (step ${index} of ${maxSteps}):`
+    ].join('\n');
+  }
+  function renderAgentPage() {
+    const view = preparePage('Agent');
+    const taskInput = document.createElement('textarea');
+    taskInput.className = 'agent-task';
+    taskInput.rows = 3;
+    taskInput.placeholder = 'Describe the outcome, e.g. "Add a README section documenting the test command, then run the tests."';
+    const projectSelect = document.createElement('select');
+    projectSelect.className = 'council-judge agent-field';
+    const modelSelect = document.createElement('select');
+    modelSelect.className = 'council-judge agent-field';
+    const stepsInput = document.createElement('input');
+    stepsInput.type = 'number';
+    stepsInput.min = '1';
+    stepsInput.max = '20';
+    stepsInput.value = '8';
+    stepsInput.className = 'agent-steps';
+    stepsInput.title = 'Maximum number of agent steps';
+    const review = document.createElement('input');
+    review.type = 'checkbox';
+    review.checked = true;
+    review.id = 'agentReview';
+    const reviewLabel = document.createElement('label');
+    reviewLabel.className = 'agent-review';
+    reviewLabel.htmlFor = 'agentReview';
+    reviewLabel.append(review, document.createTextNode(' Review edits and commands'));
+    const start = document.createElement('button');
+    start.type = 'button';
+    start.className = 'studio-submit';
+    start.textContent = 'Run agent';
+    const stop = document.createElement('button');
+    stop.type = 'button';
+    stop.className = 'studio-stop';
+    stop.textContent = 'Stop';
+    stop.hidden = true;
+    const actions = document.createElement('div');
+    actions.className = 'studio-actions agent-actions';
+    actions.append(reviewLabel, stepsInput, start, stop);
+    const controls = document.createElement('div');
+    controls.className = 'agent-controls';
+    controls.append(projectSelect, modelSelect);
+    const form = document.createElement('div');
+    form.className = 'agent-form';
+    form.append(taskInput, controls, actions);
+    const summary = document.createElement('div');
+    summary.className = 'agent-summary';
+    summary.hidden = true;
+    const timeline = document.createElement('div');
+    timeline.className = 'agent-timeline';
+    const recipeRow = document.createElement('div');
+    recipeRow.className = 'agent-recipes';
+    const recipeSelect = document.createElement('select');
+    recipeSelect.className = 'council-judge agent-field';
+    const saveRecipe = document.createElement('button');
+    saveRecipe.type = 'button';
+    saveRecipe.className = 'project-browse';
+    saveRecipe.textContent = 'Save recipe';
+    const deleteRecipe = document.createElement('button');
+    deleteRecipe.type = 'button';
+    deleteRecipe.className = 'project-browse';
+    deleteRecipe.textContent = 'Delete recipe';
+    recipeRow.append(recipeSelect, saveRecipe, deleteRecipe);
+    const history = document.createElement('div');
+    history.className = 'agent-history';
+    const heading = pageHeading('Workspace', 'Agent', 'One task in, a sequence of real steps out: it inspects your project, edits files, runs commands and reports what changed.', 'Autonomous');
+    const historyTitle = document.createElement('div');
+    historyTitle.className = 'setting-title';
+    historyTitle.innerHTML = '<strong>Recent runs</strong><span>Saved in this browser</span>';
+    view.append(heading, form, recipeRow, summary, timeline, historyTitle, history);
+    taskInput.focus();
+
+    const state = { running: false, stop: false, steps: [], controller: null, tokens: 0, summary: '', started: 0, entry: null, root: '', task: '' };
+    let modelEntries = [];
+
+    function buildModelEntries() {
+      const entries = [];
+      const hostedChat = (hostedCatalog.models || []).filter(model => model.kind === 'chat' && model.enabled !== false);
+      for (const model of hostedChat) entries.push({ kind: 'hosted', modelId: model.id, name: model.name, provider: 'YANTRA Hosted' });
+      for (const entry of allModels()) {
+        if (isNonChatModel(entry.model)) continue;
+        const credential = getProviders().find(provider => provider.name === entry.provider);
+        if (!credential) continue;
+        entries.push({ kind: 'provider', modelId: entry.model, name: entry.name, provider: entry.provider, credential });
+      }
+      return entries;
+    }
+    function refreshModels() {
+      modelEntries = buildModelEntries();
+      const previous = modelSelect.value;
+      modelSelect.replaceChildren();
+      if (!modelEntries.length) modelSelect.append(new Option('Connect a provider or log in for hosted models', ''));
+      modelEntries.forEach((entry, index) => modelSelect.append(new Option(`${entry.provider} · ${entry.name}`, String(index))));
+      if (previous && modelEntries[Number(previous)]) modelSelect.value = previous;
+    }
+    function agentBody(entry, text, maxTokens) {
+      const base = { messages: [{ role: 'user', content: [{ type: 'text', text }] }], temperature: 0.2, maxTokens };
+      if (entry.kind === 'hosted') return { hostedModelId: entry.modelId, ...base };
+      const credential = entry.credential || {};
+      return { provider: entry.provider, model: entry.modelId, apiKey: credential.key, ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}), ...(credential.format ? { format: credential.format } : {}), ...base };
+    }
+
+    function statusLabel(step) {
+      if (step.status === 'waiting') return 'needs review';
+      if (step.status === 'running') return 'running';
+      if (step.status === 'rejected') return 'rejected';
+      if (step.status === 'error') return 'failed';
+      return 'done';
+    }
+    function renderTimeline() {
+      timeline.replaceChildren();
+      if (!state.steps.length) {
+        const empty = document.createElement('div');
+        empty.className = 'command-empty';
+        empty.textContent = state.running ? 'The agent is thinking…' : 'Steps will appear here. The agent can list and read files, write files, run commands and finish.';
+        timeline.append(empty);
+        return;
+      }
+      for (const step of state.steps) {
+        const card = document.createElement('div');
+        card.className = `agent-step agent-step-${step.status}`;
+        const head = document.createElement('div');
+        head.className = 'agent-step-head';
+        const index = document.createElement('span');
+        index.className = 'agent-step-index';
+        index.textContent = `#${step.n}`;
+        const tool = document.createElement('span');
+        tool.className = 'agent-tool';
+        tool.textContent = step.tool || 'invalid reply';
+        const target = document.createElement('code');
+        target.className = 'agent-target';
+        target.textContent = step.tool === 'list_files' ? `${step.dir || '.'}/`
+          : step.tool === 'read_file' || step.tool === 'write_file' ? step.path
+          : step.tool === 'run_command' ? step.command
+          : '';
+        const status = document.createElement('span');
+        status.className = `agent-status agent-status-${step.status}`;
+        status.textContent = statusLabel(step);
+        head.append(index, tool, target, status);
+        card.append(head);
+        if (step.thought) {
+          const thought = document.createElement('p');
+          thought.className = 'agent-thought';
+          thought.textContent = step.thought;
+          card.append(thought);
+        }
+        if (step.tool === 'write_file' && typeof step.before === 'string' && step.status !== 'running') {
+          const pre = document.createElement('pre');
+          pre.className = 'diff-view agent-diff';
+          let rows = lineDiff(step.before, step.content);
+          if (rows.length > 400) rows = [...rows.slice(0, 400), { type: 'same', text: `… ${rows.length - 400} more diff lines` }];
+          for (const row of rows) {
+            const line = document.createElement('div');
+            line.className = `diff-line diff-${row.type}`;
+            line.textContent = `${row.type === 'add' ? '+' : row.type === 'del' ? '-' : ' '} ${row.text}`;
+            pre.append(line);
+          }
+          card.append(pre);
+        }
+        if (step.status === 'waiting') {
+          const bar = document.createElement('div');
+          bar.className = 'diff-head agent-approve';
+          const label = document.createElement('span');
+          label.textContent = step.tool === 'run_command' ? 'Run this command in the project?' : 'Apply this file change?';
+          const reject = document.createElement('button');
+          reject.type = 'button';
+          reject.textContent = 'Reject';
+          reject.onclick = () => step._resolve?.(false);
+          const approve = document.createElement('button');
+          approve.type = 'button';
+          approve.textContent = 'Approve';
+          approve.onclick = () => step._resolve?.(true);
+          bar.append(label, reject, approve);
+          card.append(bar);
+        }
+        if (step.error) {
+          const error = document.createElement('div');
+          error.className = 'request-error';
+          error.textContent = step.error;
+          card.append(error);
+        } else if (step.output && step.tool !== 'finish') {
+          const details = document.createElement('details');
+          details.className = 'agent-output';
+          const summaryEl = document.createElement('summary');
+          summaryEl.textContent = `${step.tool === 'run_command' ? 'Output' : 'Result'} · ${step.output.length} chars`;
+          const pre = document.createElement('pre');
+          pre.textContent = agentClip(step.output, 6000);
+          details.append(summaryEl, pre);
+          if (step.status === 'ok' && step.tool === 'run_command') details.open = true;
+          card.append(details);
+        }
+        timeline.append(card);
+      }
+      if (state.running) {
+        const pulse = document.createElement('div');
+        pulse.className = 'agent-pulse';
+        pulse.textContent = 'Working…';
+        timeline.append(pulse);
+      }
+      scrollTimeline();
+    }
+    function scrollTimeline() { timeline.scrollTop = timeline.scrollHeight; }    function setSummary(text) {
+      state.summary = text || '';
+      summary.hidden = !text;
+      summary.textContent = text || '';
+    }
+    function awaitApproval(step) {
+      step.status = 'waiting';
+      renderTimeline();
+      return new Promise(resolve => {
+        step._resolve = approved => {
+          step._resolve = null;
+          step.status = approved ? 'running' : 'rejected';
+          renderTimeline();
+          resolve(approved);
+        };
+      });
+    }
+    async function executeStep(entry, step) {
+      const root = state.root;
+      if (step.tool === 'list_files') {
+        const data = await agentProjectGet('/api/projects/tree', { root, dir: step.dir || '.' });
+        const lines = (data.entries || []).slice(0, 120).map(entryItem => entryItem.type === 'dir' ? `${entryItem.name}/` : `${entryItem.name} (${entryItem.size}b)`);
+        step.output = `${data.dir || '.'}:\n${lines.join('\n') || '(empty folder)'}`;
+        return;
+      }
+      if (step.tool === 'read_file') {
+        if (!step.path) throw Error('The agent did not name a file to read.');
+        const data = await agentProjectGet('/api/projects/file', { root, path: step.path });
+        step.output = `File ${data.path} (${data.size} bytes):\n${agentClip(data.content, 12000)}`;
+        return;
+      }
+      if (step.tool === 'write_file') {
+        if (!step.path) throw Error('The agent did not name a file to write.');
+        if (!step.content) throw Error('The agent returned an empty file. Nothing was written.');
+        if (step.content.length > 200000) throw Error('The file is larger than 200 KB. Ask the agent for a smaller change.');
+        step.before = typeof step.before === 'string' ? step.before : await agentReadMaybe(root, step.path);
+        if (review.checked) {
+          const approved = await awaitApproval(step);
+          if (!approved) { step.status = 'rejected'; step.output = 'The user rejected this change. Take a different approach.'; return; }
+        }
+        const result = await api('/api/projects', { action: 'write', root, path: step.path, content: step.content, create: true });
+        step.output = `${result.created ? 'Created' : 'Updated'} ${result.path} (${result.size} bytes).`;
+        return;
+      }
+      if (step.tool === 'run_command') {
+        if (!step.command) throw Error('The agent did not provide a command.');
+        if (review.checked) {
+          const approved = await awaitApproval(step);
+          if (!approved) { step.status = 'rejected'; step.output = 'The user rejected this command. Take a different approach.'; return; }
+        }
+        const result = await api('/api/projects', { action: 'run', root, command: step.command, timeoutMs: 45000 });
+        const parts = [`exit ${result.code}${result.timedOut ? ' (timed out)' : ''} in ${result.durationMs}ms`];
+        if (result.stdout) parts.push(result.stdout.trim());
+        if (result.stderr) parts.push(`stderr:\n${result.stderr.trim()}`);
+        if (result.truncated) parts.push('(output truncated)');
+        step.output = parts.join('\n');
+        if (!result.ok) step.error = `Command failed with exit code ${result.code}${result.timedOut ? ' (timed out)' : ''}.`;
+        return;
+      }
+      throw Error(`Unknown tool "${step.tool}".`);
+    }
+    function persistRun(finished) {
+      if (!state.steps.length) return;
+      const runs = agentLoadList('yantra_agent_runs', 20);
+      runs.unshift({
+        id: crypto.randomUUID(),
+        task: state.task,
+        root: state.root,
+        model: state.entry ? `${state.entry.provider} · ${state.entry.name}` : '',
+        started: state.started,
+        finished,
+        summary: state.summary,
+        tokens: state.tokens,
+        steps: state.steps.map(step => ({
+          n: step.n, tool: step.tool, dir: step.dir, path: step.path, command: step.command,
+          thought: step.thought, status: step.status, output: step.output || '', error: step.error || '',
+          content: step.tool === 'write_file' ? step.content.slice(0, 4000) : undefined,
+          before: step.tool === 'write_file' && typeof step.before === 'string' ? step.before.slice(0, 4000) : undefined
+        }))
+      });
+      localStorage.setItem('yantra_agent_runs', JSON.stringify(runs.slice(0, 20)));
+      renderHistory();
+    }
+    function renderHistory() {
+      history.replaceChildren();
+      const runs = agentLoadList('yantra_agent_runs', 12);
+      if (!runs.length) {
+        const empty = document.createElement('div');
+        empty.className = 'command-empty';
+        empty.textContent = 'Finished runs are kept here so you can review what the agent did.';
+        history.append(empty);
+        return;
+      }
+      for (const run of runs) {
+        const row = document.createElement('div');
+        row.className = 'prompt-row agent-run';
+        const copy = document.createElement('div');
+        copy.className = 'prompt-row-copy';
+        const title = document.createElement('strong');
+        title.textContent = run.task || '(untitled task)';
+        const meta = document.createElement('small');
+        meta.textContent = `${new Date(run.finished || run.started || Date.now()).toLocaleString()} · ${run.steps?.length || 0} steps${run.tokens ? ` · ${run.tokens} tokens` : ''}${run.root ? ` · ${run.root.split(/[\\/]/).filter(Boolean).pop()}` : ''}`;
+        copy.append(title, meta);
+        const show = document.createElement('button');
+        show.type = 'button';
+        show.textContent = 'Review';
+        show.onclick = () => {
+          state.steps = (run.steps || []).map(step => ({ ...step }));
+          state.running = false;
+          setSummary(run.summary || '');
+          renderTimeline();
+          toast('Showing a saved run');
+        };
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'Delete';
+        remove.onclick = () => {
+          localStorage.setItem('yantra_agent_runs', JSON.stringify(agentLoadList('yantra_agent_runs', 20).filter(item => item.id !== run.id)));
+          renderHistory();
+        };
+        row.append(copy, show, remove);
+        history.append(row);
+      }
+    }
+    function renderRecipes() {
+      const recipes = agentLoadList('yantra_agent_recipes', 10);
+      recipeSelect.replaceChildren(new Option(recipes.length ? 'Load a saved recipe…' : 'No saved recipes yet', ''));
+      recipes.forEach((recipe, index) => recipeSelect.append(new Option((recipe.task || '').slice(0, 60), String(index))));
+      recipeSelect._recipes = recipes;
+    }
+
+    refreshModels();
+    renderTimeline();
+    renderHistory();
+    renderRecipes();
+    (async () => {
+      try {
+        const projects = (await (await fetch('/api/projects')).json()).projects || [];
+        for (const root of projects) projectSelect.append(new Option(root.split(/[\\/]/).filter(Boolean).pop() || root, root));
+        if (!projects.length) projectSelect.append(new Option('No projects registered', ''));
+        const savedForm = loadJSON('yantra_agent_form', null);
+        if (savedForm?.root && projects.includes(savedForm.root)) projectSelect.value = savedForm.root;
+      } catch { projectSelect.append(new Option('Could not load projects', '')); }
+    })();
+    loadHostedCatalog().then(refreshModels);
+
+    recipeSelect.onchange = () => {
+      const recipe = recipeSelect._recipes?.[Number(recipeSelect.value)];
+      if (!recipe) return;
+      taskInput.value = recipe.task || '';
+      if (recipe.root && [...projectSelect.options].some(option => option.value === recipe.root)) projectSelect.value = recipe.root;
+    };
+    saveRecipe.onclick = () => {
+      if (!taskInput.value.trim()) { toast('Write a task first'); return; }
+      const recipes = agentLoadList('yantra_agent_recipes', 10).filter(recipe => recipe.task !== taskInput.value.trim());
+      recipes.unshift({ id: crypto.randomUUID(), task: taskInput.value.trim(), root: projectSelect.value || '', createdAt: Date.now() });
+      localStorage.setItem('yantra_agent_recipes', JSON.stringify(recipes.slice(0, 10)));
+      renderRecipes();
+      toast('Recipe saved');
+    };
+    deleteRecipe.onclick = () => {
+      const recipe = recipeSelect._recipes?.[Number(recipeSelect.value)];
+      if (!recipe) { toast('Choose a recipe to delete'); return; }
+      localStorage.setItem('yantra_agent_recipes', JSON.stringify(agentLoadList('yantra_agent_recipes', 10).filter(item => item.id !== recipe.id)));
+      renderRecipes();
+      toast('Recipe deleted');
+    };
+
+    start.onclick = async () => {
+      if (state.running) return;
+      const task = taskInput.value.trim();
+      if (!task) { toast('Describe the task first'); taskInput.focus(); return; }
+      const root = projectSelect.value;
+      if (!root) { toast('Register a project first, then pick it here'); return; }
+      const entry = modelEntries[Number(modelSelect.value)];
+      if (!entry) { toast('Choose a chat model first'); return; }
+      const maxSteps = Math.min(20, Math.max(1, Number(stepsInput.value) || 8));
+      state.running = true;
+      state.stop = false;
+      state.steps = [];
+      state.tokens = 0;
+      state.started = Date.now();
+      state.entry = entry;
+      state.root = root;
+      state.task = task;
+      state.controller = new AbortController();
+      setSummary('');
+      localStorage.setItem('yantra_agent_form', JSON.stringify({ root }));
+      start.disabled = true;
+      stop.hidden = false;
+      renderTimeline();
+      try {
+        for (let index = 1; index <= maxSteps; index += 1) {
+          if (state.stop) break;
+          const prompt = agentPrompt({ task, rootName: root.split(/[\\/]/).filter(Boolean).pop() || root, steps: state.steps, index, maxSteps });
+          const reply = await api('/api/chat', agentBody(entry, prompt, 1600), state.controller.signal);
+          state.tokens += (Number(reply.usage?.input) || 0) + (Number(reply.usage?.output) || 0);
+          const action = agentParseAction(reply.text);
+          if (!action) {
+            const step = { n: index, tool: 'invalid reply', thought: '', status: 'error', error: `The model did not return JSON. It said: ${agentClip(reply.text, 500)}` };
+            state.steps.push(step);
+            renderTimeline();
+            break;
+          }
+          const normalized = agentNormalizeAction(action);
+          const step = { n: index, ...normalized, status: 'running', output: '', error: '' };
+          if (normalized.tool === 'finish') {
+            step.status = 'ok';
+            step.output = normalized.summary || 'Finished.';
+            state.steps.push(step);
+            setSummary(step.output);
+            renderTimeline();
+            break;
+          }
+          if (!normalized.tool) {
+            step.tool = 'invalid reply';
+            step.status = 'error';
+            step.error = `The model used an unknown tool: ${agentClip(String(action.tool || action.action || ''), 60)}`;
+            state.steps.push(step);
+            renderTimeline();
+            break;
+          }
+          state.steps.push(step);
+          renderTimeline();
+          try {
+            await executeStep(entry, step);
+            if (step.status !== 'rejected') step.status = 'ok';
+          } catch (error) {
+            step.status = 'error';
+            step.error = error.name === 'AbortError' ? 'Stopped.' : error.message;
+          }
+          renderTimeline();
+          if (step.status === 'error' && errorIsFatal(step)) break;
+          if (index === maxSteps && !state.steps.some(item => item.tool === 'finish')) {
+            setSummary(`Reached the ${maxSteps}-step limit. Review the steps above or raise the limit and run again.`);
+          }
+        }
+        if (state.stop) setSummary('Stopped before finishing.');
+      } catch (error) {
+        const stopped = error.name === 'AbortError';
+        toast(stopped ? 'Agent stopped' : error.message);
+        if (!stopped) setSummary(`Run failed: ${error.message}`);
+        else setSummary('Stopped before finishing.');
+      } finally {
+        state.running = false;
+        state.controller = null;
+        start.disabled = false;
+        stop.hidden = true;
+        renderTimeline();
+        persistRun(Date.now());
+      }
+    };
+    function errorIsFatal(step) {
+      return /outside the project folder|larger than|not registered/i.test(step.error || '');
+    }
+    stop.onclick = () => {
+      if (!state.running) return;
+      state.stop = true;
+      for (const step of state.steps) step._resolve?.(false);
+      state.controller?.abort();
+      stop.hidden = true;
+    };
   }
 
   function lineDiff(before, after) {
